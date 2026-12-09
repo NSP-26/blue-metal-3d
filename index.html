@@ -48,7 +48,7 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 @media(max-width:600px){
  .panel{position:relative;top:auto;left:auto;width:auto;max-height:none;flex:none;border-radius:0;border-width:0 0 1px;padding:8px 12px;backdrop-filter:none;background:#0e1812}
  .sub{display:none}h1{font-size:14px}
- .panel .body{max-height:52dvh;overflow:auto;padding:0 6px 4px 0;scrollbar-gutter:stable}
+ .panel .body{max-height:60dvh;overflow:auto;padding:0 6px 4px 0;scrollbar-gutter:stable}
  .panel.min .body{display:none}
  #hide{display:inline-block;min-height:32px;padding:0 10px;flex:none}
  .help{display:none}}
@@ -61,6 +61,7 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
   <p class="sub">3D lidar model, true colour</p></div>
   <button id="hide" type="button" aria-expanded="false" aria-controls="pbody">Controls ▾</button></div>
   <div class="body" id="pbody">
+  <div class="sec" style="margin-top:6px"><button class="wide" type="button" id="full">Load full detail (12M pts)</button></div>
   <div class="sec"><div class="lbl">Colour</div>
     <div class="seg" id="mode"><button type="button" data-m="0" aria-pressed="true">RGB</button><button type="button" data-m="1" aria-pressed="false">Elevation</button><button type="button" data-m="2" aria-pressed="false">Ground</button></div></div>
   <div class="sec"><div class="lbl">Layers</div>
@@ -72,7 +73,6 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
   <div class="sec"><div class="lbl"><span>Point size</span><span id="sv">1.0</span></div><input type="range" id="size" min="0.4" max="3" step="0.1" value="1"></div>
   <div class="sec"><div class="lbl"><span>Height exaggeration</span><span id="ev">1.0x</span></div><input type="range" id="exag" min="1" max="4" step="0.1" value="1"></div>
   <div class="sec"><div class="lbl">View</div><div class="views"><button type="button" id="vTop">Top</button><button type="button" id="vObl">Angled</button><button type="button" id="vVine">Vines</button></div></div>
-  <div class="sec"><button class="wide" type="button" id="full">Load full detail (12M pts)</button></div>
   <div class="note" id="stat">Points shown: 0</div>
   </div>
 </div>
@@ -184,7 +184,7 @@ function loop(){requestAnimationFrame(loop);ctl.update();if(need){renderer.rende
  meta=m;feat=f;ext=meta.ext;U.ext.value.set(ext[0],ext[1],ext[2]);
  resize();view('obl');buildOverlays();loop();
  await loadLevels([0]);
- if(innerWidth>600)await loadLevels([1]); else $('full').textContent='Load more detail';
+ if(innerWidth>600)await loadLevels([1]); else $('full').textContent='Load full detail (12M pts)';
  }catch(err){$('lt').textContent='The model could not load. Try reloading the page.'}})();
 }
 </script>
