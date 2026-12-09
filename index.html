@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blue Metal 3D model</title>
+<meta name="claude:search" content="An interactive 3D point cloud of a vineyard property, built from an aerial lidar scan and shown in true colour. Spin, zoom and fly over the vines, trees and buildings, and switch on layers for waterways, power lines, fences, gates, buildings and trellis posts. A dark full-screen viewer with a small outlined control panel in a light green monospace type, similar to a lidar or GIS viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet survey instrument, technical, nothing shouts
+   IDEA: a field GIS viewer, the scan is the page and layers sit on top
+   PICTURE: full-colour point cloud edge to edge with thin vector overlays
+   COLOUR and TYPE: deep vine-green night ground, one pale green for all text and outlines. IBM Plex Mono light
+   LAYOUT: canvas full bleed, one compact panel top-left, help line bottom-right */
+:root{color-scheme:dark;--bg:#0b120e;--panel:rgba(11,20,15,.82);--ink:#CFE3D8;--line:rgba(207,227,216,.45);--soft:rgba(207,227,216,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:300 12px/1.45 "IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;overflow:hidden}
+b,strong,h1,h2{font-weight:300}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.panel{position:fixed;top:10px;left:10px;width:232px;max-height:calc(100% - 20px);overflow:auto;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--soft);border-radius:8px;padding:10px 11px 9px}
+.brand{font-size:11px;letter-spacing:.04em;opacity:.8}
+h1{font-size:15px;line-height:1.15;margin:2px 0 1px}
+.sub{font-size:11px;opacity:.75;margin:0 0 6px}
+.sec{margin-top:9px}
+.lbl{font-size:11px;opacity:.75;margin-bottom:4px;display:flex;justify-content:space-between}
+.seg,.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+button{font:300 11px "IBM Plex Mono",ui-monospace,monospace;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:5px;min-height:28px;padding:0 4px;cursor:pointer}
+button:hover{background:var(--soft)}
+button[aria-pressed=true]{background:rgba(207,227,216,.18);border-color:var(--ink)}
+button:disabled{opacity:.6;cursor:default}
+button:focus-visible,input:focus-visible{outline:1px solid var(--ink);outline-offset:2px}
+.wide{width:100%}
+input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
+.tog{display:flex;align-items:center;gap:7px;min-height:24px;cursor:pointer}
+.tog input{width:14px;height:14px;margin:0;accent-color:#CFE3D8}
+.sw{width:14px;height:3px;border-radius:1px;flex:none;margin-left:auto}
+.cnt{opacity:.65;font-size:10.5px}
+.note{font-size:10.5px;opacity:.65;margin-top:8px;border-top:1px solid var(--soft);padding-top:7px}
+#load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+#bar{width:220px;height:2px;background:var(--soft);margin:9px auto 0;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
+.help{position:fixed;right:10px;bottom:10px;font-size:11px;background:var(--panel);padding:5px 9px;border-radius:6px;border:1px solid var(--soft)}
+#hide{display:none}
+@media(max-width:600px){.panel{width:auto;right:10px;max-height:48%}.help{display:none}
+ .panel.min .body{display:none}#hide{display:inline-block;margin-top:4px;min-height:26px;padding:0 8px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load">Loading the Blue Metal scan<div id="bar"><i></i></div><div id="lt" style="margin-top:7px">Starting</div></div>
+<div class="panel" id="panel">
+  <div class="brand">FARMLOGX</div>
+  <h1>Blue Metal Vineyard</h1>
+  <p class="sub">3D lidar model, true colour</p>
+  <button id="hide" type="button">Hide controls</button>
+  <div class="body">
+  <div class="sec"><div class="lbl">Colour</div>
+    <div class="seg" id="mode"><button type="button" data-m="0" aria-pressed="true">RGB</button><button type="button" data-m="1" aria-pressed="false">Elevation</button><button type="button" data-m="2" aria-pressed="false">Ground</button></div></div>
+  <div class="sec"><div class="lbl">Layers</div>
+    <label class="tog"><input type="checkbox" id="lWater"> Waterways <span class="sw" style="background:#4cc3ff"></span></label>
+    <label class="tog"><input type="checkbox" id="lInfra"> Infrastructure <span class="sw" style="background:#ff8a3d"></span></label>
+    <label class="tog"><input type="checkbox" id="lPosts"> Trellis posts <span class="sw" style="background:#e8d36a"></span></label>
+    <label class="tog"><input type="checkbox" id="lGround"> Hide ground</label>
+    <div class="cnt" id="legend"></div></div>
+  <div class="sec"><div class="lbl"><span>Point size</span><span id="sv">1.0</span></div><input type="range" id="size" min="0.4" max="3" step="0.1" value="1"></div>
+  <div class="sec"><div class="lbl"><span>Height exaggeration</span><span id="ev">1.0x</span></div><input type="range" id="exag" min="1" max="4" step="0.1" value="1"></div>
+  <div class="sec"><div class="lbl">View</div><div class="views"><button type="button" id="vTop">Top</button><button type="button" id="vObl">Angled</button><button type="button" id="vVine">Vines</button></div></div>
+  <div class="sec"><button class="wide" type="button" id="full">Load full detail (12M pts)</button></div>
+  <div class="note" id="stat">Points shown: 0</div>
+  </div>
+</div>
+<div class="help">drag rotate · right-drag pan · scroll zoom</div>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b120e);
+const cam=new THREE.PerspectiveCamera(55,1,0.5,6000);
+const ctl=new THREE.OrbitControls(cam,canvas);ctl.enableDamping=true;ctl.dampingFactor=0.08;ctl.screenSpacePanning=false;ctl.maxPolarAngle=Math.PI*0.495;
+let meta=null,feat=null,ext=[1,1,1],total=0,need=true;
+const U={ext:{value:new THREE.Vector3(1,1,1)},exag:{value:1},mode:{value:0},size:{value:1},scale:{value:1},hideG:{value:0}};
+const mat=new THREE.ShaderMaterial({uniforms:U,vertexShader:`
+uniform vec3 ext;uniform float exag,size,scale,hideG;uniform int mode;
+attribute vec3 col;attribute float cls;varying vec3 vC;varying float vK;
+vec3 ramp(float t){t=clamp(t,0.,1.);return mix(mix(vec3(.12,.3,.55),vec3(.3,.7,.4),smoothstep(0.,.45,t)),mix(vec3(.95,.8,.3),vec3(.85,.3,.2),smoothstep(.6,1.,t)),smoothstep(.4,.7,t));}
+void main(){vec3 p=position*ext;vec3 w=vec3(p.x-ext.x*.5,p.z*exag,-(p.y-ext.y*.5));
+vec4 mv=modelViewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mv;
+vK=(hideG>.5&&cls>1.5)?0.:1.;
+if(mode==0)vC=col;else if(mode==1)vC=ramp(position.z*ext.z/40.);else vC=cls>1.5?vec3(.55,.45,.3):col*0.6+vec3(.15,.35,.2);
+gl_PointSize=clamp(size*scale/-mv.z,1.,12.);if(vK<.5)gl_PointSize=0.;}`,
+fragmentShader:`varying vec3 vC;varying float vK;void main(){if(vK<.5)discard;vec2 d=gl_PointCoord-.5;if(dot(d,d)>.25)discard;gl_FragColor=vec4(vC,1.);}`});
+const cloud=new THREE.Group();scene.add(cloud);
+/* overlays live in a group scaled by height exaggeration, so they stay on the ground */
+const over=new THREE.Group();scene.add(over);
+const L={water:new THREE.Group(),infra:new THREE.Group(),posts:new THREE.Group()};
+for(const k in L){L[k].visible=false;over.add(L[k])}
+const P=(x,y,z)=>new THREE.Vector3(x-ext[0]/2,z,-(y-ext[1]/2));
+function polyline(pts,color,grp){const g=new THREE.BufferGeometry().setFromPoints(pts);const l=new THREE.Line(g,new THREE.LineBasicMaterial({color,transparent:true,opacity:.95}));l.renderOrder=2;grp.add(l)}
+function segs(arr,color,grp,op){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(arr),3));grp.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color,transparent:true,opacity:op||1})))}
+function buildOverlays(){
+ for(const p of feat.ponds){const sh=new THREE.Shape(p.ring.map(q=>new THREE.Vector2(q[0]-ext[0]/2,(q[1]-ext[1]/2))));
+  const m=new THREE.Mesh(new THREE.ShapeGeometry(sh),new THREE.MeshBasicMaterial({color:0x2aa9ff,transparent:true,opacity:.55,side:THREE.DoubleSide,depthWrite:false}));
+  m.rotation.x=-Math.PI/2;m.position.y=p.z+0.15;L.water.add(m);
+  polyline(p.ring.concat([p.ring[0]]).map(q=>P(q[0],q[1],p.z+0.2)),0x9fe0ff,L.water)}
+ for(const d of feat.drain)polyline(d.pts.map(q=>P(q[0],q[1],q[2]+0.35)),0x4cc3ff,L.water);
+ for(const p of feat.power){polyline(p.map(q=>P(q[0],q[1],q[2]+q[3])),0xff5a5a,L.infra);
+  const a=[];p.forEach((q,i)=>{if(i===0||i===p.length-1){const v=P(q[0],q[1],q[2]);a.push(v.x,v.y,v.z,v.x,v.y+q[3],v.z)}});segs(a,0xff5a5a,L.infra,.8)}
+ for(const f of feat.fence)polyline(f.map(q=>P(q[0],q[1],q[2]+q[3])),0xff8a3d,L.infra);
+ {const a=[];for(const g of feat.gates){const v=P(g[0],g[1],g[2]);a.push(v.x,v.y,v.z,v.x,v.y+2.2,v.z,v.x-1.2,v.y+2.2,v.z,v.x+1.2,v.y+2.2,v.z)}segs(a,0xffe14d,L.infra)}
+ for(const bd of feat.buildings){const a=[],r=bd.ring,n=r.length;
+  for(let i=0;i<n;i++){const p0=r[i],p1=r[(i+1)%n];const b0=P(p0[0],p0[1],bd.z),b1=P(p1[0],p1[1],bd.z),t0=P(p0[0],p0[1],bd.z+bd.h),t1=P(p1[0],p1[1],bd.z+bd.h);
+   a.push(b0.x,b0.y,b0.z,b1.x,b1.y,b1.z,t0.x,t0.y,t0.z,t1.x,t1.y,t1.z,b0.x,b0.y,b0.z,t0.x,t0.y,t0.z)}
+  segs(a,0xffffff,L.infra)}
+ {const a=[];for(const p of meta.posts){const v=P(p[0],p[1],p[2]);a.push(v.x,v.y,v.z,v.x,v.y+2.2,v.z)}segs(a,0xe8d36a,L.posts)}
+ const s=feat.summary;
+ $('legend').innerHTML='Water: dam, 1 pond, '+s.drain_km+' km drainage<br>Infra: '+s.buildings+' buildings, '+s.power_km+' km power, '+s.fence_km+' km fence, '+s.gates+' gates';
+}
+function center(){return new THREE.Vector3(0,ext[2]*0.2,0)}
+function view(k){const c=center();ctl.target.copy(c);
+ if(k==='top'){cam.position.set(0.01,ext[0]*0.95,0.01)}
+ else if(k==='vine'){ctl.target.set(-ext[0]*0.05,ext[2]*0.05,-ext[1]*0.05);cam.position.set(-ext[0]*0.03,ext[2]*0.25+25,ext[1]*0.12)}
+ else{cam.position.set(ext[0]*0.35,ext[0]*0.38,ext[1]*0.95)}ctl.update();need=true}
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();U.scale.value=h*0.9*renderer.getPixelRatio()*0.5;need=true}
+addEventListener('resize',resize);
+async function fetchBin(f,onp){const r=await fetch(f.png);if(!r.ok)throw new Error(f.png+' '+r.status);
+ const rd=r.body.getReader();const parts=[];
+ for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);onp(value.length)}
+ const bmp=await createImageBitmap(new Blob(parts,{type:'image/png'}),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+ const cv=document.createElement('canvas');cv.width=f.w;cv.height=f.h;
+ const cx=cv.getContext('2d',{willReadFrequently:true,colorSpace:'srgb'});cx.drawImage(bmp,0,0);bmp.close&&bmp.close();
+ const px=cx.getImageData(0,0,f.w,f.h).data;const buf=new Uint8Array(f.bytes);
+ for(let i=0,j=0;j<f.bytes;i+=4){buf[j++]=px[i];if(j<f.bytes)buf[j++]=px[i+1];if(j<f.bytes)buf[j++]=px[i+2]}
+ cv.width=cv.height=1;return buf}
+function addChunk(buf,n){const pos=new Uint16Array(n*3),col=new Uint8Array(n*3),cls=new Uint8Array(n);
+ const dv=new DataView(buf.buffer);
+ for(let i=0,j=0;i<n;i++,j+=10){pos[i*3]=dv.getUint16(j,true);pos[i*3+1]=dv.getUint16(j+2,true);pos[i*3+2]=dv.getUint16(j+4,true);
+  col[i*3]=buf[j+6];col[i*3+1]=buf[j+7];col[i*3+2]=buf[j+8];cls[i]=buf[j+9]}
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.BufferAttribute(pos,3,true));
+ g.setAttribute('col',new THREE.BufferAttribute(col,3,true));
+ g.setAttribute('cls',new THREE.BufferAttribute(cls,1));
+ g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1e5);
+ const p=new THREE.Points(g,mat);p.frustumCulled=false;cloud.add(p);total+=n;
+ $('stat').textContent='Points shown: '+total.toLocaleString();need=true}
+const loaded=new Set();
+async function loadLevels(levels){levels=levels.filter(l=>!loaded.has(l));levels.forEach(l=>loaded.add(l));
+ const fs=meta.files.filter(f=>levels.includes(f.level));if(!fs.length)return;
+ const all=fs.reduce((a,f)=>a+(f.pngBytes||f.bytes),0);let got=0;$('load').style.display='block';
+ for(const f of fs){const b=await fetchBin(f,k=>{got+=k;$('bar').firstChild.style.width=(got/all*100).toFixed(1)+'%';$('lt').textContent=(got/1048576).toFixed(0)+' of '+(all/1048576).toFixed(0)+' MB'});addChunk(b,f.n)}
+ $('load').style.display='none'}
+$('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ for(const x of $('mode').children)x.setAttribute('aria-pressed',x===b);U.mode.value=+b.dataset.m;need=true});
+$('lWater').addEventListener('change',e=>{L.water.visible=e.target.checked;need=true});
+$('lInfra').addEventListener('change',e=>{L.infra.visible=e.target.checked;need=true});
+$('lPosts').addEventListener('change',e=>{L.posts.visible=e.target.checked;need=true});
+$('lGround').addEventListener('change',e=>{U.hideG.value=e.target.checked?1:0;need=true});
+$('size').addEventListener('input',e=>{U.size.value=+e.target.value;$('sv').textContent=(+e.target.value).toFixed(1);need=true});
+$('exag').addEventListener('input',e=>{const v=+e.target.value;U.exag.value=v;over.scale.y=v;$('ev').textContent=v.toFixed(1)+'x';need=true});
+$('vTop').onclick=()=>view('top');$('vObl').onclick=()=>view('obl');$('vVine').onclick=()=>view('vine');
+$('hide').onclick=()=>{const m=$('panel').classList.toggle('min');$('hide').textContent=m?'Show controls':'Hide controls'};
+$('full').onclick=async()=>{$('full').disabled=true;$('full').textContent='Loading full detail';
+ try{await loadLevels([1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}};
+ctl.addEventListener('change',()=>need=true);
+function loop(){requestAnimationFrame(loop);ctl.update();if(need){renderer.render(scene,cam);need=false}}
+(async()=>{try{
+ const [m,f]=await Promise.all([fetch('meta.json').then(r=>r.json()),fetch('feat.json').then(r=>r.json())]);
+ meta=m;feat=f;ext=meta.ext;U.ext.value.set(ext[0],ext[1],ext[2]);
+ resize();view('obl');buildOverlays();loop();
+ await loadLevels([0]);
+ if(innerWidth>600)await loadLevels([1]); else $('full').textContent='Load more detail';
+ }catch(err){$('lt').textContent='The model could not load. Try reloading the page.'}})();
+}
+</script>
+</body>
+</html>
