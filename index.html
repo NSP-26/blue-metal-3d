@@ -48,7 +48,7 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 @media(max-width:600px){
  .panel{position:relative;top:auto;left:auto;width:auto;max-height:none;flex:none;border-radius:0;border-width:0 0 1px;padding:8px 12px;backdrop-filter:none;background:#0e1812}
  .sub{display:none}h1{font-size:14px}
- .panel .body{max-height:52dvh;overflow:auto;padding-bottom:4px}
+ .panel .body{max-height:52dvh;overflow:auto;padding:0 6px 4px 0;scrollbar-gutter:stable}
  .panel.min .body{display:none}
  #hide{display:inline-block;min-height:32px;padding:0 10px;flex:none}
  .help{display:none}}
@@ -130,9 +130,10 @@ function buildOverlays(){
 }
 function center(){return new THREE.Vector3(0,ext[2]*0.2,0)}
 function view(k){const c=center();ctl.target.copy(c);
- if(k==='top'){cam.position.set(0.01,ext[0]*0.95,0.01)}
+ const vf=cam.fov*Math.PI/360,hf=Math.atan(Math.tan(vf)*cam.aspect),f=Math.pow(Math.max(1,1.6/cam.aspect),0.8);
+ if(k==='top'){cam.position.set(0.01,1.08*Math.max(ext[0]/2/Math.tan(hf),ext[1]/2/Math.tan(vf)),0.01)}
  else if(k==='vine'){ctl.target.set(-ext[0]*0.05,ext[2]*0.05,-ext[1]*0.05);cam.position.set(-ext[0]*0.03,ext[2]*0.25+25,ext[1]*0.12)}
- else{cam.position.set(ext[0]*0.35,ext[0]*0.38,ext[1]*0.95)}ctl.update();need=true}
+ else{cam.position.set(ext[0]*0.35*f,ext[0]*0.38*f,ext[1]*0.95*f)}ctl.update();need=true}
 const stage=$('stage');
 function resize(){const w=Math.max(stage.clientWidth,1),h=Math.max(stage.clientHeight,1);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();U.scale.value=h*0.9*renderer.getPixelRatio()*0.5;need=true}
 const ro=new ResizeObserver(()=>resize());ro.observe(stage);
