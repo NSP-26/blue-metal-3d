@@ -124,7 +124,7 @@ void main(){vec3 p=position*ext;vec3 w=vec3(p.x-ext.x*.5,p.z*exag,-(p.y-ext.y*.5
 vec4 mv=modelViewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mv;
 vK=(hideG>.5&&cls>1.5)?0.:1.;
 if(mode==0)vC=col;else if(mode==1)vC=ramp(position.z*ext.z/40.);else vC=cls>1.5?vec3(.55,.45,.3):col*0.6+vec3(.15,.35,.2);
-gl_PointSize=clamp(size*scale/-mv.z,1.,maxS);if(vK<.5)gl_PointSize=0.;}`,
+gl_PointSize=clamp(size*scale/-mv.z,1.,maxS*size/.7);if(vK<.5)gl_PointSize=0.;}`,
 fragmentShader:`varying vec3 vC;varying float vK;void main(){if(vK<.5)discard;vec2 d=gl_PointCoord-.5;if(dot(d,d)>.25)discard;gl_FragColor=vec4(vC,1.);}`});
 const cloud=new THREE.Group();scene.add(cloud);
 /* overlays live in a group scaled by height exaggeration, so they stay on the ground */
