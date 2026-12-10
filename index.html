@@ -87,7 +87,6 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
     <label class="tog"><input type="checkbox" id="lWater"> Waterways <span class="sw" style="background:#4cc3ff"></span></label>
     <label class="tog"><input type="checkbox" id="lInfra"> Infrastructure <span class="sw" style="background:#ff8a3d"></span></label>
     <label class="tog"><input type="checkbox" id="lPosts" checked> Trellis posts <span class="sw" style="background:#e8d36a"></span></label>
-    <label class="tog"><input type="checkbox" id="lGround"> Hide ground</label>
     <label class="tog"><input type="checkbox" id="lReal" checked> Realistic shading and sky</label>
     <div class="cnt" id="legend"></div></div>
   <div class="sec"><div class="lbl"><span>Point size</span><span id="sv">0.7</span></div><input type="range" id="size" min="0.4" max="3" step="0.1" value="0.7"></div>
@@ -227,7 +226,6 @@ $('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 $('lWater').addEventListener('change',e=>{L.water.visible=e.target.checked;need=true});
 $('lInfra').addEventListener('change',e=>{L.infra.visible=e.target.checked;need=true});
 $('lPosts').addEventListener('change',e=>{L.posts.visible=e.target.checked;need=true});
-$('lGround').addEventListener('change',e=>{U.hideG.value=e.target.checked?1:0;if(GR.mesh)GR.mesh.visible=!e.target.checked;need=true});
 $('lReal').addEventListener('change',e=>{PQ.real.value=e.target.checked?1:0;need=true});
 $('size').addEventListener('input',e=>{U.size.value=+e.target.value;$('sv').textContent=(+e.target.value).toFixed(1);need=true});
 $('exag').addEventListener('input',e=>{const v=+e.target.value;U.exag.value=v;over.scale.y=v;placeMarker();if(mode==='stand')standLook();$('ev').textContent=v.toFixed(1)+'x';need=true});
