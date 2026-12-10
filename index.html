@@ -88,6 +88,7 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
     <label class="tog"><input type="checkbox" id="lInfra"> Infrastructure <span class="sw" style="background:#ff8a3d"></span></label>
     <label class="tog"><input type="checkbox" id="lPosts" checked> Trellis posts <span class="sw" style="background:#e8d36a"></span></label>
     <label class="tog"><input type="checkbox" id="lGround"> Hide ground</label>
+    <label class="tog"><input type="checkbox" id="lReal" checked> Realistic shading and sky</label>
     <div class="cnt" id="legend"></div></div>
   <div class="sec"><div class="lbl"><span>Point size</span><span id="sv">0.7</span></div><input type="range" id="size" min="0.4" max="3" step="0.1" value="0.7"></div>
   <div class="sec"><div class="lbl"><span>Height exaggeration</span><span id="ev">1.0x</span></div><input type="range" id="exag" min="1" max="4" step="0.1" value="1"></div>
@@ -111,7 +112,7 @@ const $=id=>document.getElementById(id);
 const canvas=$('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b120e);
+const scene=new THREE.Scene();scene.background=null;renderer.setClearColor(0x0b120e,1);
 const cam=new THREE.PerspectiveCamera(55,1,0.5,6000);
 const ctl=new THREE.OrbitControls(cam,canvas);ctl.enableDamping=true;ctl.dampingFactor=0.08;ctl.screenSpacePanning=false;ctl.maxPolarAngle=Math.PI*0.495;
 let meta=null,feat=null,ext=[1,1,1],total=0,need=true;
@@ -119,11 +120,12 @@ const U={ext:{value:new THREE.Vector3(1,1,1)},exag:{value:1},mode:{value:0},size
 const mat=new THREE.ShaderMaterial({uniforms:U,vertexShader:`
 uniform vec3 ext;uniform float exag,size,scale,hideG,maxS;uniform int mode;
 attribute vec3 col;attribute float cls;varying vec3 vC;varying float vK;
+vec3 tune(vec3 c){c=pow(c,vec3(.92))*1.06;float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,1.18);return clamp((c-.5)*1.08+.5,0.,1.);}
 vec3 ramp(float t){t=clamp(t,0.,1.);return mix(mix(vec3(.12,.3,.55),vec3(.3,.7,.4),smoothstep(0.,.45,t)),mix(vec3(.95,.8,.3),vec3(.85,.3,.2),smoothstep(.6,1.,t)),smoothstep(.4,.7,t));}
 void main(){vec3 p=position*ext;vec3 w=vec3(p.x-ext.x*.5,p.z*exag,-(p.y-ext.y*.5));
 vec4 mv=modelViewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mv;
 vK=(hideG>.5&&cls>1.5)?0.:1.;
-if(mode==0)vC=col;else if(mode==1)vC=ramp(position.z*ext.z/40.);else vC=cls>1.5?vec3(.55,.45,.3):col*0.6+vec3(.15,.35,.2);
+if(mode==0)vC=tune(col);else if(mode==1)vC=ramp(position.z*ext.z/40.);else vC=cls>1.5?vec3(.55,.45,.3):col*0.6+vec3(.15,.35,.2);
 gl_PointSize=clamp(size*scale/-mv.z,1.,maxS*size/.7);if(vK<.5)gl_PointSize=0.;}`,
 fragmentShader:`varying vec3 vC;varying float vK;void main(){if(vK<.5)discard;vec2 d=gl_PointCoord-.5;if(dot(d,d)>.25)discard;gl_FragColor=vec4(vC,1.);}`});
 const cloud=new THREE.Group();scene.add(cloud);
@@ -192,7 +194,7 @@ function endIntro(){if(!intro)return;intro=false;anim=null;showPrompt()}
 function showPrompt(){if(!fullDone)$('prompt').classList.add('on');ui()}
 canvas.addEventListener('pointerdown',endIntro);canvas.addEventListener('wheel',endIntro,{passive:true});
 const stage=$('stage');
-function resize(){const w=Math.max(stage.clientWidth,1),h=Math.max(stage.clientHeight,1);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();renderer.getDrawingBufferSize(U.res.value);U.scale.value=h*0.9*renderer.getPixelRatio()*0.5;need=true}
+function resize(){const w=Math.max(stage.clientWidth,1),h=Math.max(stage.clientHeight,1);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();renderer.getDrawingBufferSize(U.res.value);RT.setSize(U.res.value.x,U.res.value.y);U.scale.value=h*0.9*renderer.getPixelRatio()*0.5;need=true}
 const ro=new ResizeObserver(()=>resize());ro.observe(stage);
 async function fetchBin(f,onp){const r=await fetch(f.png);if(!r.ok)throw new Error(f.png+' '+r.status);
  const rd=r.body.getReader();const parts=[];
@@ -225,7 +227,8 @@ $('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 $('lWater').addEventListener('change',e=>{L.water.visible=e.target.checked;need=true});
 $('lInfra').addEventListener('change',e=>{L.infra.visible=e.target.checked;need=true});
 $('lPosts').addEventListener('change',e=>{L.posts.visible=e.target.checked;need=true});
-$('lGround').addEventListener('change',e=>{U.hideG.value=e.target.checked?1:0;need=true});
+$('lGround').addEventListener('change',e=>{U.hideG.value=e.target.checked?1:0;if(GR.mesh)GR.mesh.visible=!e.target.checked;need=true});
+$('lReal').addEventListener('change',e=>{PQ.real.value=e.target.checked?1:0;need=true});
 $('size').addEventListener('input',e=>{U.size.value=+e.target.value;$('sv').textContent=(+e.target.value).toFixed(1);need=true});
 $('exag').addEventListener('input',e=>{const v=+e.target.value;U.exag.value=v;over.scale.y=v;placeMarker();if(mode==='stand')standLook();$('ev').textContent=v.toFixed(1)+'x';need=true});
 $('vTop').onclick=()=>view('top');$('vObl').onclick=()=>view('obl');$('vVine').onclick=()=>view('vine');$('vHome').onclick=()=>flyTo('home',1800);
@@ -262,7 +265,7 @@ function pinTex(n,ghost){const c=document.createElement('canvas');c.width=96;c.h
  g.beginPath();g.arc(48,42,34,Math.PI*0.82,Math.PI*0.18);g.lineTo(48,124);g.closePath();g.fill();g.stroke();
  g.fillStyle='#0b120e';g.font='300 38px "IBM Plex Mono",monospace';g.textAlign='center';g.textBaseline='middle';g.fillText(n,48,44);
  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t}
-function makeSprite(ghost){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:pinTex('1',ghost),sizeAttenuation:false,depthTest:false,transparent:true}));
+function makeSprite(ghost){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:pinTex('1',ghost),sizeAttenuation:false,depthTest:false,depthWrite:false,transparent:true}));
  s.center.set(.5,0);s.scale.set(.045*.75,.045,1);s.renderOrder=10;s.visible=false;scene.add(s);return s}
 const pinS=makeSprite(false),ghostS=makeSprite(true);
 const ringM=new THREE.Mesh(new THREE.RingGeometry(.9,1.4,40),new THREE.MeshBasicMaterial({color:0xCFE3D8,transparent:true,opacity:.9,side:THREE.DoubleSide,depthTest:false}));
@@ -342,14 +345,58 @@ $('pinBtn').onclick=startPlacing;$('cancelPin').onclick=cancelPlacing;
 $('mStand').onclick=()=>{if(mode==='orbit')enterStand()};$('mOrbit').onclick=()=>{if(mode==='stand')enterOrbit()};
 $('movePin').onclick=startPlacing;$('exitPin').onclick=()=>exitPin();
 
+
+/* ---------- realism: ground surface, eye-dome lighting, sky and haze ---------- */
+const GR={uniforms:{tex:{value:null},msk:{value:null},mode:U.mode},mesh:null};
+function buildGroundMesh(){if(!GZ)return;const step=2,nx=Math.floor((GW-1)/step)+1,ny=Math.floor((GH-1)/step)+1;
+ const pos=new Float32Array(nx*ny*3),uv=new Float32Array(nx*ny*2),idx=[];
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=Math.min(i*step+.5,ext[0]),y=Math.min(j*step+.5,ext[1]),k=j*nx+i;
+  pos[k*3]=x-ext[0]/2;pos[k*3+1]=groundAt(x,y)-0.06;pos[k*3+2]=-(y-ext[1]/2);uv[k*2]=x/ext[0];uv[k*2+1]=y/ext[1]}
+ for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i;idx.push(a,a+1,a+nx,a+1,a+nx+1,a+nx)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(idx);
+ const m=new THREE.ShaderMaterial({uniforms:GR.uniforms,side:THREE.DoubleSide,
+  vertexShader:`varying vec2 vU;varying float vH;void main(){vU=uv;vH=position.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform sampler2D tex,msk;uniform int mode;varying vec2 vU;varying float vH;
+vec3 tune(vec3 c){c=pow(c,vec3(.92))*1.06;float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,1.18);return clamp((c-.5)*1.08+.5,0.,1.);}
+void main(){if(texture2D(msk,vec2(vU.x,1.-vU.y)).b<.5)discard;vec3 c=texture2D(tex,vU).rgb;
+if(mode==1)c=c*.35+vec3(.08,.12,.1);else if(mode==2)c=vec3(.55,.45,.3)*.85;else c=tune(c)*.92;gl_FragColor=vec4(c,1.);}`});
+ GR.mesh=new THREE.Mesh(g,m);GR.mesh.frustumCulled=false;GR.mesh.renderOrder=-1;over.add(GR.mesh);
+ const tl=new THREE.TextureLoader();tl.load('groundtex.jpg',t=>{t.encoding=THREE.LinearEncoding;t.anisotropy=renderer.capabilities.getMaxAnisotropy();GR.uniforms.tex.value=t;need=true});
+ tl.load('ground.png',t=>{t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.NearestFilter;GR.uniforms.msk.value=t;need=true})}
+const RT=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true});RT.depthTexture=new THREE.DepthTexture(1,1);RT.depthTexture.type=THREE.UnsignedIntType;
+RT.texture.minFilter=RT.texture.magFilter=THREE.NearestFilter;RT.texture.generateMipmaps=false;
+const PQ={tCol:{value:RT.texture},tDep:{value:RT.depthTexture},res:U.res,near:{value:cam.near},far:{value:cam.far},edl:{value:1},
+ invP:{value:new THREE.Matrix4()},camW:{value:new THREE.Matrix4()},fogS:{value:400},fogL:{value:1600},real:{value:1}};
+const pScene=new THREE.Scene(),pCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+pScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:PQ,depthTest:false,depthWrite:false,
+ vertexShader:`varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+ fragmentShader:`uniform sampler2D tCol,tDep;uniform vec2 res;uniform float near,far,edl,fogS,fogL,real;uniform mat4 invP,camW;varying vec2 vU;
+float lin(float d){float z=d*2.-1.;return 2.*near*far/(far+near-z*(far-near));}
+vec3 sky(vec2 uv){vec4 v=invP*vec4(uv*2.-1.,1.,1.);vec3 d=normalize((camW*vec4(v.xyz/v.w,0.)).xyz);float e=d.y;
+ vec3 hor=vec3(.80,.85,.84),top=vec3(.36,.55,.72),gnd=vec3(.55,.60,.54);
+ return e>0.?mix(hor,top,pow(clamp(e,0.,1.),.55)):mix(hor,gnd,clamp(-e*3.,0.,1.));}
+void main(){float d=texture2D(tDep,vU).r;vec3 c=texture2D(tCol,vU).rgb;
+ if(real<.5){gl_FragColor=vec4(d>=1.?vec3(.043,.071,.055):c,1.);return;}
+ if(d>=1.){gl_FragColor=vec4(sky(vU),1.);return;}
+ float z=lin(d),lz=log2(z),r=0.;vec2 px=1./res;
+ vec2 o[8];o[0]=vec2(1,0);o[1]=vec2(-1,0);o[2]=vec2(0,1);o[3]=vec2(0,-1);o[4]=vec2(1,1);o[5]=vec2(-1,1);o[6]=vec2(1,-1);o[7]=vec2(-1,-1);
+ for(int i=0;i<8;i++){float dn=texture2D(tDep,vU+o[i]*px*1.5).r;float ln=dn>=1.?log2(far):log2(lin(dn));r+=max(0.,lz-ln);}
+ float sh=max(.5,exp(-r*edl*1.1));c*=sh;
+ float f=1.-exp(-max(0.,z-fogS)/fogL);c=mix(c,vec3(.78,.83,.83),clamp(f,0.,.85));
+ gl_FragColor=vec4(c,1.);}`})));
+function render(){if(!PQ.real.value){renderer.setRenderTarget(null);renderer.render(scene,cam);return}
+ cam.updateMatrixWorld();PQ.invP.value.copy(cam.projectionMatrixInverse);PQ.camW.value.copy(cam.matrixWorld);
+ const dt=cam.position.distanceTo(ctl.target);PQ.fogS.value=Math.max(150,dt*1.2);PQ.fogL.value=Math.max(900,dt*2.5);
+ renderer.setRenderTarget(RT);renderer.clear();renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(pScene,pCam)}
+
 ctl.addEventListener('change',()=>need=true);
 function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now());
  if(mode==='orbit'){const d=cam.position.distanceTo(ctl.target);const ph=Math.acos(Math.min(1,(EYE-LOOKH)/d));ctl.minPolarAngle=ctl.maxPolarAngle=ph;if(ctl.autoRotate)need=true}
- if(ctl.enabled)ctl.update();if(need){renderer.render(scene,cam);need=false}}
+ if(ctl.enabled)ctl.update();if(need){render();need=false}}
 (async()=>{try{
  const [m,f]=await Promise.all([fetch('meta.json').then(r=>r.json()),fetch('feat.json').then(r=>r.json())]);
  meta=m;feat=f;ext=meta.ext;U.ext.value.set(ext[0],ext[1],ext[2]);
- resize();view('obl');buildOverlays();loop();loadGround().catch(()=>{});
+ resize();view('obl');buildOverlays();loop();loadGround().then(buildGroundMesh).catch(()=>{});
  await loadLevels([0]);
  setTimeout(()=>{if(intro)orbit(9000,()=>{if(intro)flyTo('home',4500,()=>{intro=false;showPrompt()})})},400);
  if(innerWidth>600)await loadLevels([1]); else $('full').textContent='Load full detail (12M pts)';
