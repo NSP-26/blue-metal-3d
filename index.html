@@ -141,7 +141,7 @@ function view(k){const c=center();ctl.target.copy(c);
  else if(k==='home'){const g=homeFor();ctl.target.copy(g.t);cam.position.copy(g.c)}
  else{cam.position.set(ext[0]*0.35*f,ext[0]*0.38*f,ext[1]*0.95*f)}ctl.update();need=true}
 /* opening shot: looking south over the vineyard towards the homestead (x east, y north, z height, metres) */
-const HOME={t:[260,215,15],c:[330,470,175]};
+const HOME={t:[275,225,15],c:[430,470,200]};
 function homeFor(){const f=Math.pow(Math.max(1,0.75/cam.aspect),0.35);const t=P(...HOME.t),c=P(...HOME.c);return {t,c:t.clone().add(c.clone().sub(t).multiplyScalar(f))}}
 let anim=null;
 function flyTo(k,ms){const p0=cam.position.clone(),t0=ctl.target.clone();view(k);const p1=cam.position.clone(),t1=ctl.target.clone();
