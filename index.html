@@ -50,7 +50,7 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 .help{position:absolute;right:10px;bottom:10px;font-size:11px;background:var(--panel);padding:5px 9px;border-radius:6px;border:1px solid var(--soft)}
 .head{display:flex;align-items:center;gap:10px}.head .t{flex:1}
 #dock{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);display:flex;gap:8px;animation:rise .5s ease-out}
-#dock[hidden],#pinbar[hidden],#compass[hidden],#dock button[hidden]{display:none}
+#dock[hidden],#pinbar[hidden],#compass[hidden],#dock button[hidden],#pinbar button[hidden]{display:none}
 #dock button{min-height:40px;padding:0 18px;font-size:13px;border-color:var(--ink);background:rgba(11,20,15,.85);backdrop-filter:blur(6px);white-space:nowrap}
 #prompt{display:none}#prompt.on{display:block}
 @keyframes rise{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
@@ -100,9 +100,9 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 <div class="help" id="help">drag rotate · right-drag pan · scroll zoom</div>
 <div id="hint" role="status">Tap the ground to place a pin</div>
 <canvas id="compass" hidden></canvas>
-<div id="dock" hidden><button type="button" id="prompt">Load full detail</button><button type="button" id="pinBtn">Drop pin</button><button type="button" id="cancelPin" hidden>Cancel pin</button></div>
+<div id="dock" hidden><button type="button" id="prompt">Load full detail</button><button type="button" id="pinBtn">Drop pin</button><button type="button" id="cancelPin" hidden>Cancel pin</button><button type="button" class="sharp" hidden>Sharpen this area</button></div>
 <div id="pinbar" hidden><div class="pi"><span id="pinInfo">Pin 1 · 5.0 m AGL</span><span id="pinHead"></span></div>
-<div class="pb"><div class="seg2"><button type="button" id="mStand" aria-pressed="true">Stand</button><button type="button" id="mOrbit" aria-pressed="false">Orbit</button></div><button type="button" id="movePin">Move pin</button><button type="button" id="exitPin">Exit</button></div></div></div>
+<div class="pb"><div class="seg2"><button type="button" id="mStand" aria-pressed="true">Stand</button><button type="button" id="mOrbit" aria-pressed="false">Orbit</button></div><button type="button" class="sharp" hidden>Sharpen</button><button type="button" id="movePin">Move pin</button><button type="button" id="exitPin">Exit</button></div></div></div>
 <script src="three.min.js"></script>
 <script src="OrbitControls.js"></script>
 <script>
@@ -214,7 +214,7 @@ function addChunk(buf,n){const pos=new Uint16Array(n*3),col=new Uint8Array(n*3),
  g.setAttribute('cls',new THREE.BufferAttribute(cls,1));
  g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1e5);
  const p=new THREE.Points(g,mat);p.frustumCulled=false;cloud.add(p);total+=n;
- $('stat').textContent='Points shown: '+total.toLocaleString();need=true}
+ $('stat').textContent='Points shown: '+total.toLocaleString();need=true;return p}
 const loaded=new Set();
 async function loadLevels(levels){levels=levels.filter(l=>!loaded.has(l));levels.forEach(l=>loaded.add(l));
  const fs=meta.files.filter(f=>levels.includes(f.level));if(!fs.length)return;
@@ -388,6 +388,26 @@ function render(){if(!PQ.real.value){renderer.setRenderTarget(null);renderer.ren
  cam.updateMatrixWorld();PQ.invP.value.copy(cam.projectionMatrixInverse);PQ.camW.value.copy(cam.matrixWorld);
  const dt=cam.position.distanceTo(ctl.target);PQ.fogS.value=Math.max(150,dt*1.2);PQ.fogL.value=Math.max(900,dt*2.5);
  renderer.setRenderTarget(RT);renderer.clear();renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(pScene,pCam)}
+
+
+/* ---------- sharpen: extra 100 m tiles from a second, offset 20 cm pass, loaded on request near the view ---------- */
+const tileObj=new Map();let sharpC=null,sharping=false;const MAXT=BIG?30:10,RAD=BIG?170:110;
+const sharpBtns=[...document.querySelectorAll('.sharp')];
+function focusM(){return (mode==='stand'||mode==='orbit')&&pin?{x:pin.x,y:pin.y}:toM(ctl.target)}
+function sharpUI(){if(!meta||!meta.tiles)return;const f=focusM(),pm=mode==='stand'||mode==='orbit';
+ const zoomed=pm||(mode==='free'&&cam.position.distanceTo(ctl.target)<300);
+ const fresh=!sharpC||Math.hypot(f.x-sharpC.x,f.y-sharpC.y)>70;const show=!intro&&(sharping||(zoomed&&fresh));
+ for(const b of sharpBtns){b.hidden=!show;b.disabled=sharping}}
+async function sharpen(){if(sharping)return;sharping=true;const f=focusM();sharpC=f;
+ const want=meta.tiles.map(t=>({t,d:Math.hypot(t.cx-f.x,t.cy-f.y)})).filter(o=>o.d<RAD+71).sort((a,b)=>a.d-b.d).slice(0,MAXT);
+ const wantSet=new Set(want.map(o=>o.t.png)),todo=want.filter(o=>!tileObj.has(o.t.png));
+ const old=[...tileObj.keys()].filter(k=>!wantSet.has(k)).map(k=>{const t=meta.tiles.find(q=>q.png===k);return {k,d:Math.hypot(t.cx-f.x,t.cy-f.y)}}).sort((a,b)=>b.d-a.d);
+ while(tileObj.size+todo.length>MAXT&&old.length){const o=old.shift(),ob=tileObj.get(o.k);cloud.remove(ob.p);ob.p.geometry.dispose();total-=ob.n;tileObj.delete(o.k)}
+ const all=todo.reduce((a,o)=>a+o.t.pngBytes,0)||1;let got=0;const lab=t=>sharpBtns.forEach(b=>b.textContent=t);
+ try{for(const o of todo){const b=await fetchBin(o.t,k=>{got+=k;lab('Sharpening '+Math.round(got/all*100)+'%')});tileObj.set(o.t.png,{p:addChunk(b,o.t.n),n:o.t.n})}
+  $('stat').textContent='Points shown: '+total.toLocaleString()}catch(e){sharpC=null}
+ sharping=false;lab('Sharpen this area');sharpBtns[1].textContent='Sharpen';sharpUI()}
+sharpBtns.forEach(b=>b.onclick=sharpen);setInterval(sharpUI,400);
 
 ctl.addEventListener('change',()=>need=true);
 function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now());
