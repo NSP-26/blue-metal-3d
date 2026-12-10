@@ -49,6 +49,8 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 #bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
 .help{position:absolute;right:10px;bottom:10px;font-size:11px;background:var(--panel);padding:5px 9px;border-radius:6px;border:1px solid var(--soft)}
 .head{display:flex;align-items:center;gap:10px}.head .t{flex:1}
+#prompt{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translate(-50%,8px);opacity:0;pointer-events:none;transition:opacity .5s,transform .5s;min-height:40px;padding:0 20px;font-size:13px;border-color:var(--ink);background:rgba(11,20,15,.85);backdrop-filter:blur(6px);white-space:nowrap}
+#prompt.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #hide{display:none}
 @media(max-width:600px){
  .panel{position:sticky;top:0;left:auto;width:auto;max-height:none;flex:none;border-radius:0;border-width:0 0 1px;padding:calc(env(safe-area-inset-top) + 26px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 12px);backdrop-filter:none;background:#0e1812}
@@ -83,7 +85,8 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 </div>
 <div id="stage"><canvas id="c"></canvas>
 <div id="load">Loading the Blue Metal scan<div id="bar"><i></i></div><div id="lt" style="margin-top:7px">Starting</div></div>
-<div class="help">drag rotate · right-drag pan · scroll zoom</div></div>
+<div class="help">drag rotate · right-drag pan · scroll zoom</div>
+<button type="button" id="prompt">Load full detail</button></div>
 <script src="three.min.js"></script>
 <script src="OrbitControls.js"></script>
 <script>
@@ -144,12 +147,22 @@ function view(k){const c=center();ctl.target.copy(c);
 const HOME={t:[275,225,15],c:[430,470,200]};
 function homeFor(){const f=Math.pow(Math.max(1,0.75/cam.aspect),0.35);const t=P(...HOME.t),c=P(...HOME.c);return {t,c:t.clone().add(c.clone().sub(t).multiplyScalar(f))}}
 let anim=null;
-function flyTo(k,ms){const p0=cam.position.clone(),t0=ctl.target.clone();view(k);const p1=cam.position.clone(),t1=ctl.target.clone();
+function flyTo(k,ms,done){const p0=cam.position.clone(),t0=ctl.target.clone();view(k);const p1=cam.position.clone(),t1=ctl.target.clone();
  cam.position.copy(p0);ctl.target.copy(t0);ctl.update();
- if(matchMedia('(prefers-reduced-motion: reduce)').matches){cam.position.copy(p1);ctl.target.copy(t1);ctl.update();need=true;return}
+ if(reduced()){cam.position.copy(p1);ctl.target.copy(t1);ctl.update();need=true;done&&done();return}
  const st=performance.now();anim=now=>{let u=Math.min(1,(now-st)/ms);u=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
-  cam.position.lerpVectors(p0,p1,u);ctl.target.lerpVectors(t0,t1,u);if(u>=1)anim=null;need=true}}
-canvas.addEventListener('pointerdown',()=>{anim=null});canvas.addEventListener('wheel',()=>{anim=null},{passive:true});
+  cam.position.lerpVectors(p0,p1,u);ctl.target.lerpVectors(t0,t1,u);if(u>=1){anim=null;done&&done()}need=true}}
+function reduced(){return matchMedia('(prefers-reduced-motion: reduce)').matches}
+/* one full turn around the property at the overview distance */
+function orbit(ms,done){if(reduced()){done&&done();return}
+ const t=ctl.target.clone(),off=cam.position.clone().sub(t),st=performance.now();
+ anim=now=>{let u=Math.min(1,(now-st)/ms);const e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+  const a=e*Math.PI*2,c=Math.cos(a),sn=Math.sin(a);cam.position.set(t.x+off.x*c+off.z*sn,t.y+off.y,t.z-off.x*sn+off.z*c);
+  if(u>=1){anim=null;done&&done()}need=true}}
+let intro=true;
+function endIntro(){if(!intro)return;intro=false;anim=null;showPrompt()}
+function showPrompt(){if(!fullDone)$('prompt').classList.add('on')}
+canvas.addEventListener('pointerdown',endIntro);canvas.addEventListener('wheel',endIntro,{passive:true});
 const stage=$('stage');
 function resize(){const w=Math.max(stage.clientWidth,1),h=Math.max(stage.clientHeight,1);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();U.scale.value=h*0.9*renderer.getPixelRatio()*0.5;need=true}
 const ro=new ResizeObserver(()=>resize());ro.observe(stage);
@@ -191,8 +204,10 @@ $('vTop').onclick=()=>view('top');$('vObl').onclick=()=>view('obl');$('vVine').o
 function setMin(m){$('panel').classList.toggle('min',m);$('hide').textContent=m?'Controls ▾':'Close ▴';$('hide').setAttribute('aria-expanded',String(!m))}
 setMin(true);
 $('hide').onclick=()=>setMin(!$('panel').classList.contains('min'));
-$('full').onclick=async()=>{$('full').disabled=true;$('full').textContent='Loading full detail';
- try{await loadLevels([1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}};
+let fullDone=false;
+async function loadFull(){if(fullDone)return;fullDone=true;$('prompt').classList.remove('on');$('full').disabled=true;$('full').textContent='Loading full detail';
+ try{await loadLevels([1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}}
+$('full').onclick=loadFull;$('prompt').onclick=loadFull;
 ctl.addEventListener('change',()=>need=true);
 function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now());ctl.update();if(need){renderer.render(scene,cam);need=false}}
 (async()=>{try{
@@ -200,7 +215,7 @@ function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now
  meta=m;feat=f;ext=meta.ext;U.ext.value.set(ext[0],ext[1],ext[2]);
  resize();view('obl');buildOverlays();loop();
  await loadLevels([0]);
- setTimeout(()=>flyTo('home',4500),500);
+ setTimeout(()=>{if(intro)orbit(9000,()=>{if(intro)flyTo('home',4500,()=>{intro=false;showPrompt()})})},400);
  if(innerWidth>600)await loadLevels([1]); else $('full').textContent='Load full detail (12M pts)';
  }catch(err){$('lt').textContent='The model could not load. Try reloading the page.'}})();
 }
