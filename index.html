@@ -80,7 +80,7 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
   <p class="sub">3D lidar model, true colour</p></div>
   <button id="hide" type="button" aria-expanded="false" aria-controls="pbody">Controls ▾</button></div>
   <div class="body" id="pbody">
-  <div class="sec" style="margin-top:6px"><button class="wide" type="button" id="full">Load full detail (12M pts)</button></div>
+  <div class="sec" style="margin-top:6px"><button class="wide" type="button" id="full">Load full detail (30M pts)</button></div>
   <div class="sec"><div class="lbl">Colour</div>
     <div class="seg" id="mode"><button type="button" data-m="0" aria-pressed="true">RGB</button><button type="button" data-m="1" aria-pressed="false">Elevation</button><button type="button" data-m="2" aria-pressed="false">Ground</button></div></div>
   <div class="sec"><div class="lbl">Layers</div>
@@ -236,8 +236,10 @@ function setMin(m){$('panel').classList.toggle('min',m);$('hide').textContent=m?
 setMin(true);
 $('hide').onclick=()=>setMin(!$('panel').classList.contains('min'));
 let fullDone=false;
+/* phones get 12M points, larger screens the full 30M */
+const BIG=innerWidth>600&&(navigator.deviceMemory||8)>=4;
 async function loadFull(){if(fullDone)return;fullDone=true;$('prompt').classList.remove('on');$('full').disabled=true;$('full').textContent='Loading full detail';
- try{await loadLevels([1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}}
+ try{await loadLevels(BIG?[1,2,3]:[1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}}
 $('full').onclick=loadFull;$('prompt').onclick=loadFull;
 /* ---------- ground surface (1 m grid, cm heights packed R hi G lo) ---------- */
 let GW=0,GH=0,GZ=null;
@@ -399,7 +401,7 @@ function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now
  resize();view('obl');buildOverlays();loop();loadGround().then(buildGroundMesh).catch(()=>{});
  await loadLevels([0]);
  setTimeout(()=>{if(intro)orbit(9000,()=>{if(intro)flyTo('home',4500,()=>{intro=false;showPrompt()})})},400);
- if(innerWidth>600)await loadLevels([1]); else $('full').textContent='Load full detail (12M pts)';
+ if(BIG)await loadLevels([1]); else $('full').textContent='Load full detail (12M pts)';
  }catch(err){$('lt').textContent='The model could not load. Try reloading the page.'}})();
 }
 </script>
