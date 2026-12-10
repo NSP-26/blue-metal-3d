@@ -77,7 +77,7 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
     <div class="cnt" id="legend"></div></div>
   <div class="sec"><div class="lbl"><span>Point size</span><span id="sv">1.0</span></div><input type="range" id="size" min="0.4" max="3" step="0.1" value="1"></div>
   <div class="sec"><div class="lbl"><span>Height exaggeration</span><span id="ev">1.0x</span></div><input type="range" id="exag" min="1" max="4" step="0.1" value="1"></div>
-  <div class="sec"><div class="lbl">View</div><div class="views"><button type="button" id="vTop">Top</button><button type="button" id="vObl">Angled</button><button type="button" id="vVine">Vines</button></div></div>
+  <div class="sec"><div class="lbl">View</div><div class="views"><button type="button" id="vTop">Top</button><button type="button" id="vObl">Angled</button><button type="button" id="vVine">Vines</button><button type="button" id="vHome" style="grid-column:1/-1">Start view</button></div></div>
   <div class="note" id="stat">Points shown: 0</div>
   </div>
 </div>
@@ -138,7 +138,18 @@ function view(k){const c=center();ctl.target.copy(c);
  const vf=cam.fov*Math.PI/360,hf=Math.atan(Math.tan(vf)*cam.aspect),f=Math.pow(Math.max(1,1.6/cam.aspect),0.8);
  if(k==='top'){cam.position.set(0.01,1.08*Math.max(ext[0]/2/Math.tan(hf),ext[1]/2/Math.tan(vf)),0.01)}
  else if(k==='vine'){ctl.target.set(-ext[0]*0.05,ext[2]*0.05,-ext[1]*0.05);cam.position.set(-ext[0]*0.03,ext[2]*0.25+25,ext[1]*0.12)}
+ else if(k==='home'){const g=homeFor();ctl.target.copy(g.t);cam.position.copy(g.c)}
  else{cam.position.set(ext[0]*0.35*f,ext[0]*0.38*f,ext[1]*0.95*f)}ctl.update();need=true}
+/* opening shot: looking south over the vineyard towards the homestead (x east, y north, z height, metres) */
+const HOME={t:[265,190,15],c:[300,425,105]};
+function homeFor(){const f=Math.pow(Math.max(1,0.75/cam.aspect),0.35);const t=P(...HOME.t),c=P(...HOME.c);return {t,c:t.clone().add(c.clone().sub(t).multiplyScalar(f))}}
+let anim=null;
+function flyTo(k,ms){const p0=cam.position.clone(),t0=ctl.target.clone();view(k);const p1=cam.position.clone(),t1=ctl.target.clone();
+ cam.position.copy(p0);ctl.target.copy(t0);ctl.update();
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){cam.position.copy(p1);ctl.target.copy(t1);ctl.update();need=true;return}
+ const st=performance.now();anim=now=>{let u=Math.min(1,(now-st)/ms);u=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+  cam.position.lerpVectors(p0,p1,u);ctl.target.lerpVectors(t0,t1,u);if(u>=1)anim=null;need=true}}
+canvas.addEventListener('pointerdown',()=>{anim=null});canvas.addEventListener('wheel',()=>{anim=null},{passive:true});
 const stage=$('stage');
 function resize(){const w=Math.max(stage.clientWidth,1),h=Math.max(stage.clientHeight,1);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();U.scale.value=h*0.9*renderer.getPixelRatio()*0.5;need=true}
 const ro=new ResizeObserver(()=>resize());ro.observe(stage);
@@ -176,19 +187,20 @@ $('lPosts').addEventListener('change',e=>{L.posts.visible=e.target.checked;need=
 $('lGround').addEventListener('change',e=>{U.hideG.value=e.target.checked?1:0;need=true});
 $('size').addEventListener('input',e=>{U.size.value=+e.target.value;$('sv').textContent=(+e.target.value).toFixed(1);need=true});
 $('exag').addEventListener('input',e=>{const v=+e.target.value;U.exag.value=v;over.scale.y=v;$('ev').textContent=v.toFixed(1)+'x';need=true});
-$('vTop').onclick=()=>view('top');$('vObl').onclick=()=>view('obl');$('vVine').onclick=()=>view('vine');
+$('vTop').onclick=()=>view('top');$('vObl').onclick=()=>view('obl');$('vVine').onclick=()=>view('vine');$('vHome').onclick=()=>flyTo('home',1800);
 function setMin(m){$('panel').classList.toggle('min',m);$('hide').textContent=m?'Controls ▾':'Close ▴';$('hide').setAttribute('aria-expanded',String(!m))}
 setMin(true);
 $('hide').onclick=()=>setMin(!$('panel').classList.contains('min'));
 $('full').onclick=async()=>{$('full').disabled=true;$('full').textContent='Loading full detail';
  try{await loadLevels([1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}};
 ctl.addEventListener('change',()=>need=true);
-function loop(){requestAnimationFrame(loop);ctl.update();if(need){renderer.render(scene,cam);need=false}}
+function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now());ctl.update();if(need){renderer.render(scene,cam);need=false}}
 (async()=>{try{
  const [m,f]=await Promise.all([fetch('meta.json').then(r=>r.json()),fetch('feat.json').then(r=>r.json())]);
  meta=m;feat=f;ext=meta.ext;U.ext.value.set(ext[0],ext[1],ext[2]);
  resize();view('obl');buildOverlays();loop();
  await loadLevels([0]);
+ setTimeout(()=>flyTo('home',4500),500);
  if(innerWidth>600)await loadLevels([1]); else $('full').textContent='Load full detail (12M pts)';
  }catch(err){$('lt').textContent='The model could not load. Try reloading the page.'}})();
 }
