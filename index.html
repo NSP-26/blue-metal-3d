@@ -395,7 +395,7 @@ const tileObj=new Map();let sharpC=null,sharping=false;const MAXT=BIG?30:10,RAD=
 const sharpBtns=[...document.querySelectorAll('.sharp')];
 function focusM(){return (mode==='stand'||mode==='orbit')&&pin?{x:pin.x,y:pin.y}:toM(ctl.target)}
 function sharpUI(){if(!meta||!meta.tiles)return;const f=focusM(),pm=mode==='stand'||mode==='orbit';
- const zoomed=pm||(mode==='free'&&cam.position.distanceTo(ctl.target)<300);
+ const zoomed=pm||mode==='free';
  const fresh=!sharpC||Math.hypot(f.x-sharpC.x,f.y-sharpC.y)>70;const show=!intro&&(sharping||(zoomed&&fresh));
  for(const b of sharpBtns){b.hidden=!show;b.disabled=sharping}}
 async function sharpen(){if(sharping)return;sharping=true;const f=focusM();sharpC=f;
