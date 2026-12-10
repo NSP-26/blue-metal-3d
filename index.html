@@ -401,7 +401,8 @@ function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now
  resize();view('obl');buildOverlays();loop();loadGround().then(buildGroundMesh).catch(()=>{});
  await loadLevels([0]);
  setTimeout(()=>{if(intro)orbit(9000,()=>{if(intro)flyTo('home',4500,()=>{intro=false;showPrompt()})})},400);
- if(BIG)await loadLevels([1]); else $('full').textContent='Load full detail (12M pts)';
+ {const lv=BIG?[0,1,2,3]:[0,1,2],n=meta.files.filter(f=>lv.includes(f.level)).reduce((a,f)=>a+f.n,0);$('full').textContent='Load full detail ('+Math.round(n/1e6)+'M pts)'}
+ if(BIG)await loadLevels([1]);
  }catch(err){$('lt').textContent='The model could not load. Try reloading the page.'}})();
 }
 </script>
