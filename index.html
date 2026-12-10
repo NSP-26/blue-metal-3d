@@ -69,6 +69,7 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
  .panel.min .body{display:none}
  #hide{display:inline-block;min-height:32px;padding:0 10px;flex:none}
  .help{display:none}
+ #dock button{padding:0 11px;font-size:12px}
  #pinbar{flex-direction:column;align-items:stretch;gap:7px;width:calc(100% - 24px)}#pinbar .pi{flex-direction:row;justify-content:space-between}
  #pinbar .pb{justify-content:space-between}#pinbar .pb>button{flex:1}.seg2{flex:1.6}.seg2 button{flex:1}}
 </style>
@@ -100,9 +101,9 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 <div class="help" id="help">drag rotate · right-drag pan · scroll zoom</div>
 <div id="hint" role="status">Tap the ground to place a pin</div>
 <canvas id="compass" hidden></canvas>
-<div id="dock" hidden><button type="button" id="prompt">Load full detail</button><button type="button" id="pinBtn">Drop pin</button><button type="button" id="cancelPin" hidden>Cancel pin</button><button type="button" class="sharp" hidden>Sharpen this area</button></div>
+<div id="dock" hidden><button type="button" id="prompt">Load full detail</button><button type="button" id="pinBtn">Drop pin</button><button type="button" id="cancelPin" hidden>Cancel pin</button><button type="button" id="boxBtn">Select area</button><button type="button" id="getBox" hidden>Download</button><button type="button" id="cancelBox" hidden>Cancel</button></div>
 <div id="pinbar" hidden><div class="pi"><span id="pinInfo">Pin 1 · 5.0 m AGL</span><span id="pinHead"></span></div>
-<div class="pb"><div class="seg2"><button type="button" id="mStand" aria-pressed="true">Stand</button><button type="button" id="mOrbit" aria-pressed="false">Orbit</button></div><button type="button" class="sharp" hidden>Sharpen</button><button type="button" id="movePin">Move pin</button><button type="button" id="exitPin">Exit</button></div></div></div>
+<div class="pb"><div class="seg2"><button type="button" id="mStand" aria-pressed="true">Stand</button><button type="button" id="mOrbit" aria-pressed="false">Orbit</button></div><button type="button" id="movePin">Move pin</button><button type="button" id="exitPin">Exit</button></div></div></div>
 <script src="three.min.js"></script>
 <script src="OrbitControls.js"></script>
 <script>
@@ -237,7 +238,7 @@ let fullDone=false;
 /* phones get 12M points, larger screens the full 30M */
 const BIG=innerWidth>600&&(navigator.deviceMemory||8)>=4;
 async function loadFull(){if(fullDone)return;fullDone=true;$('prompt').classList.remove('on');$('full').disabled=true;$('full').textContent='Loading full detail';
- try{await loadLevels(BIG?[1,2,3]:[1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}}
+ try{await loadLevels(BIG?[1,2,3,4]:[1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}}
 $('full').onclick=loadFull;$('prompt').onclick=loadFull;
 /* ---------- ground surface (1 m grid, cm heights packed R hi G lo) ---------- */
 let GW=0,GH=0,GZ=null;
@@ -281,13 +282,15 @@ function placeMarker(){if(!pin)return;const ex=U.exag.value,gy=pin.g*ex,b=wpos(p
 /* ---------- modes: free, placing, stand, orbit ---------- */
 let mode='free',saved=null,yaw=0,pitch=-0.12;
 const ui=()=>{const pm=mode==='stand'||mode==='orbit';
- $('dock').hidden=!(mode==='free'||mode==='placing')||intro;$('pinBtn').hidden=mode==='placing';$('cancelPin').hidden=mode!=='placing';
- $('prompt').hidden=mode==='placing';$('hint').classList.toggle('on',mode==='placing');
+ const bx=mode==='boxing'||mode==='boxready'||mode==='boxload';
+ $('dock').hidden=!(mode==='free'||mode==='placing'||bx)||intro;$('pinBtn').hidden=mode!=='free';$('boxBtn').hidden=mode!=='free';$('cancelPin').hidden=mode!=='placing';
+ $('getBox').hidden=!(mode==='boxready'||mode==='boxload');$('getBox').disabled=mode==='boxload'||!boxOK;$('cancelBox').hidden=!(mode==='boxing'||mode==='boxready');
+ $('prompt').hidden=mode!=='free';$('hint').classList.toggle('on',mode==='placing'||bx);
  $('pinbar').hidden=!pm;$('compass').hidden=mode!=='stand';
  $('mStand').setAttribute('aria-pressed',mode==='stand');$('mOrbit').setAttribute('aria-pressed',mode==='orbit');
  U.maxS.value=(mode==='stand'||mode==='orbit'||(mode==='busy'&&pin))?4.5:12;
- canvas.style.cursor=mode==='placing'?'crosshair':mode==='stand'?'grab':'';
- $('help').textContent=mode==='stand'?'drag look around · scroll zoom lens · esc exit':mode==='orbit'?'drag circle the pin · scroll distance · esc exit':mode==='placing'?'click the ground to place · drag still rotates':'drag rotate · right-drag pan · scroll zoom';
+ canvas.style.cursor=(mode==='placing'||mode==='boxing')?'crosshair':mode==='stand'?'grab':'';
+ $('help').textContent=mode==='stand'?'drag look around · scroll zoom lens · esc exit':mode==='orbit'?'drag circle the pin · scroll distance · esc exit':mode==='placing'?'click the ground to place · drag still rotates':mode==='boxing'?'drag a box on the ground · esc cancel':'drag rotate · right-drag pan · scroll zoom';
  if(pin)pinS.visible=mode!=='stand';ghostS.visible=ghostS.visible&&mode==='placing';need=true}
 function flyCam(p1,t1,ms,done){const p0=cam.position.clone(),t0=ctl.target.clone();
  if(reduced()){cam.position.copy(p1);ctl.target.copy(t1);cam.lookAt(t1);need=true;done&&done();return}
@@ -308,7 +311,7 @@ function enterOrbit(){if(!pin)return;if(mode==='free'||mode==='placing')saved={c
  flyCam(c,t,1800,()=>{resetCtl();ctl.enablePan=false;ctl.minDistance=8;ctl.maxDistance=150;ctl.autoRotate=true;ctl.autoRotateSpeed=1.2;mode='orbit';ui()})}
 function exitPin(then){ctl.enabled=false;mode='busy';ui();const s=saved||{c:cam.position.clone().add(new THREE.Vector3(0,200,300)),t:ctl.target.clone()};
  cam.fov=55;cam.updateProjectionMatrix();flyCam(s.c,s.t,1800,()=>{resetCtl();mode='free';ui();then&&then()})}
-function startPlacing(){if(mode==='stand'||mode==='orbit'){exitPin(startPlacing);return}anim=null;mode='placing';ui()}
+function startPlacing(){if(mode==='stand'||mode==='orbit'){exitPin(startPlacing);return}anim=null;mode='placing';$('hint').textContent='Tap the ground to place a pin';ui()}
 function cancelPlacing(){mode='free';ghostS.visible=false;ui()}
 function dropAt(h){pin={x:h.x,y:h.y,g:h.g};ghostS.visible=false;placeMarker();$('pinInfo').textContent='Pin 1 · '+EYE.toFixed(1)+' m AGL · elev '+(meta.mins[2]+h.g+EYE).toFixed(1)+' m';enterStand()}
 
@@ -332,7 +335,7 @@ canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercanc
 function setFov(f){cam.fov=Math.max(20,Math.min(80,f));cam.updateProjectionMatrix();need=true}
 canvas.addEventListener('wheel',e=>{if(mode==='stand'){e.preventDefault();setFov(cam.fov*Math.exp(e.deltaY*0.001))}},{passive:false});
 function standLook(){const e=eyePos();cam.position.copy(e);ctl.target.copy(e.clone().addScaledVector(lookDir(),20));cam.lookAt(ctl.target);drawCompass();need=true}
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(mode==='placing')cancelPlacing();else if(mode==='stand'||mode==='orbit')exitPin()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(mode==='boxing'||mode==='boxready')cancelBox();else if(mode==='placing')cancelPlacing();else if(mode==='stand'||mode==='orbit')exitPin()});
 /* compass strip for stand mode */
 const DIRS={0:'N',45:'NE',90:'E',135:'SE',180:'S',225:'SW',270:'W',315:'NW'};
 function drawCompass(){const c=$('compass'),dpr=Math.min(devicePixelRatio,2),W=c.clientWidth,H=c.clientHeight;if(!W)return;
@@ -390,24 +393,42 @@ function render(){if(!PQ.real.value){renderer.setRenderTarget(null);renderer.ren
  renderer.setRenderTarget(RT);renderer.clear();renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(pScene,pCam)}
 
 
-/* ---------- sharpen: extra 100 m tiles from a second, offset 20 cm pass, loaded on request near the view ---------- */
-const tileObj=new Map();let sharpC=null,sharping=false;const MAXT=BIG?30:10,RAD=BIG?170:110;
-const sharpBtns=[...document.querySelectorAll('.sharp')];
-function focusM(){return (mode==='stand'||mode==='orbit')&&pin?{x:pin.x,y:pin.y}:toM(ctl.target)}
-function sharpUI(){if(!meta||!meta.tiles)return;const f=focusM(),pm=mode==='stand'||mode==='orbit';
- const zoomed=pm||mode==='free';
- const fresh=!sharpC||Math.hypot(f.x-sharpC.x,f.y-sharpC.y)>70;const show=!intro&&(sharping||(zoomed&&fresh));
- for(const b of sharpBtns){b.hidden=!show;b.disabled=sharping}}
-async function sharpen(){if(sharping)return;sharping=true;const f=focusM();sharpC=f;
- const want=meta.tiles.map(t=>({t,d:Math.hypot(t.cx-f.x,t.cy-f.y)})).filter(o=>o.d<RAD+71).sort((a,b)=>a.d-b.d).slice(0,MAXT);
- const wantSet=new Set(want.map(o=>o.t.png)),todo=want.filter(o=>!tileObj.has(o.t.png));
- const old=[...tileObj.keys()].filter(k=>!wantSet.has(k)).map(k=>{const t=meta.tiles.find(q=>q.png===k);return {k,d:Math.hypot(t.cx-f.x,t.cy-f.y)}}).sort((a,b)=>b.d-a.d);
- while(tileObj.size+todo.length>MAXT&&old.length){const o=old.shift(),ob=tileObj.get(o.k);cloud.remove(ob.p);ob.p.geometry.dispose();total-=ob.n;tileObj.delete(o.k)}
- const all=todo.reduce((a,o)=>a+o.t.pngBytes,0)||1;let got=0;const lab=t=>sharpBtns.forEach(b=>b.textContent=t);
- try{for(const o of todo){const b=await fetchBin(o.t,k=>{got+=k;lab('Sharpening '+Math.round(got/all*100)+'%')});tileObj.set(o.t.png,{p:addChunk(b,o.t.n),n:o.t.n})}
-  $('stat').textContent='Points shown: '+total.toLocaleString()}catch(e){sharpC=null}
- sharping=false;lab('Sharpen this area');sharpBtns[1].textContent='Sharpen';sharpUI()}
-sharpBtns.forEach(b=>b.onclick=sharpen);setInterval(sharpUI,400);
+
+
+/* ---------- select area: drag a box on the ground, then download extra points inside it (180 pts/m2 total) ---------- */
+let boxA=null,boxB=null,boxOK=false,boxEst=0;const boxes=[];const XMAX=BIG?14e6:4e6;
+const lineMat=()=>new THREE.LineBasicMaterial({color:0xCFE3D8,transparent:true,opacity:.95,depthTest:false});
+const boxLine=new THREE.Line(new THREE.BufferGeometry(),lineMat());boxLine.renderOrder=11;boxLine.visible=false;scene.add(boxLine);
+function rectOf(a,b){return {x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y)}}
+function rectPts(r){const ex=U.exag.value,pts=[],c=[[r.x0,r.y0],[r.x1,r.y0],[r.x1,r.y1],[r.x0,r.y1],[r.x0,r.y0]];
+ for(let k=0;k<4;k++){const [ax,ay]=c[k],[bx,by]=c[k+1],n=Math.max(2,Math.ceil(Math.hypot(bx-ax,by-ay)/4));
+  for(let i=0;i<n;i++){const t=i/n,x=ax+(bx-ax)*t,y=ay+(by-ay)*t;pts.push(wpos({x,y},groundAt(x,y)*ex+.4))}}
+ pts.push(pts[0].clone());return pts}
+function tilesIn(r){const T=meta.tileSize;return meta.tiles.filter(t=>t.cx+T/2>r.x0&&t.cx-T/2<r.x1&&t.cy+T/2>r.y0&&t.cy-T/2<r.y1)}
+function estimate(r){const T=meta.tileSize;let n=0,mb=0;for(const t of tilesIn(r)){const ox=Math.max(0,Math.min(r.x1,t.cx+T/2)-Math.max(r.x0,t.cx-T/2)),oy=Math.max(0,Math.min(r.y1,t.cy+T/2)-Math.max(r.y0,t.cy-T/2));n+=t.n*ox*oy/(T*T);mb+=t.pngBytes/1e6}return {n,mb}}
+const fmtN=n=>n>=1e6?(n/1e6).toFixed(1)+'M':Math.round(n/1e3)+'k';
+function drawBox(){if(!boxA||!boxB)return;const r=rectOf(boxA,boxB);boxLine.geometry.dispose();boxLine.geometry=new THREE.BufferGeometry().setFromPoints(rectPts(r));boxLine.visible=true;
+ const w=r.x1-r.x0,h=r.y1-r.y0,e=estimate(r);boxEst=e.n;boxOK=w>=5&&h>=5&&e.n<=XMAX;
+ $('hint').textContent=Math.round(w)+' × '+Math.round(h)+' m · '+(w*h/1e4).toFixed(2)+' ha · +'+fmtN(e.n)+' pts · '+Math.round(e.mb)+' MB'+(e.n>XMAX?' · too big, max +'+XMAX/1e6+'M':'');
+ $('getBox').textContent='Download 180 pts/m²';need=true}
+function startBox(){anim=null;boxA=boxB=null;boxLine.visible=false;ctl.enabled=false;mode='boxing';$('hint').textContent='Drag a box on the ground';ui()}
+function cancelBox(){boxLine.visible=false;boxA=boxB=null;resetCtl();mode='free';ui()}
+canvas.addEventListener('pointerdown',e=>{if(mode!=='boxing'&&mode!=='boxready')return;const h=pickGround(e.clientX,e.clientY);if(!h)return;
+ canvas.setPointerCapture(e.pointerId);mode='boxing';boxA=h;boxB=null;boxLine.visible=false;ui()});
+canvas.addEventListener('pointermove',e=>{if(mode!=='boxing'||!boxA||!e.buttons&&e.pointerType==='mouse')return;const h=pickGround(e.clientX,e.clientY);if(h){boxB=h;drawBox()}});
+canvas.addEventListener('pointerup',e=>{if(mode!=='boxing'||!boxA)return;if(boxB&&Math.abs(boxB.x-boxA.x)>=5&&Math.abs(boxB.y-boxA.y)>=5){mode='boxready';ui()}else{boxA=null;boxLine.visible=false;$('hint').textContent='Drag a box on the ground (at least 5 m each side)'}});
+async function getBox(){if(mode!=='boxready'||!boxOK)return;const r=rectOf(boxA,boxB);mode='boxload';ui();
+ const keep=boxLine;const line=new THREE.Line(boxLine.geometry.clone(),lineMat());line.renderOrder=11;scene.add(line);boxLine.visible=false;
+ let room=XMAX-boxes.reduce((a,b)=>a+b.n,0);while(room<boxEst&&boxes.length){const o=boxes.shift();o.objs.forEach(p=>{cloud.remove(p);p.geometry.dispose()});scene.remove(o.line);total-=o.n;room+=o.n}
+ const ts=tilesIn(r),all=ts.reduce((a,t)=>a+t.pngBytes,0)||1;let got=0,n=0;const objs=[];
+ const qx0=r.x0/ext[0]*65535,qx1=r.x1/ext[0]*65535,qy0=r.y0/ext[1]*65535,qy1=r.y1/ext[1]*65535;
+ try{for(const t of ts){const b=await fetchBin(t,k=>{got+=k;$('getBox').textContent='Downloading '+Math.round(got/all*100)+'%'});
+   const dv=new DataView(b.buffer),out=new Uint8Array(b.length);let m=0;
+   for(let j=0;j<t.n*10;j+=10){const x=dv.getUint16(j,true),y=dv.getUint16(j+2,true);if(x>=qx0&&x<=qx1&&y>=qy0&&y<=qy1){out.set(b.subarray(j,j+10),m*10);m++}}
+   if(m){objs.push(addChunk(out,m));n+=m}}}catch(err){$('hint').textContent='Download failed. Try again.'}
+ boxes.push({objs,n,line});$('stat').textContent='Points shown: '+total.toLocaleString();
+ resetCtl();mode='free';ui();$('hint').textContent='Area loaded · +'+fmtN(n)+' pts';$('hint').classList.add('on');setTimeout(()=>{if(mode==='free')$('hint').classList.remove('on')},3500)}
+$('boxBtn').onclick=startBox;$('cancelBox').onclick=cancelBox;$('getBox').onclick=getBox;
 
 ctl.addEventListener('change',()=>need=true);
 function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now());
@@ -419,8 +440,8 @@ function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now
  resize();view('obl');buildOverlays();loop();loadGround().then(buildGroundMesh).catch(()=>{});
  await loadLevels([0]);
  setTimeout(()=>{if(intro)orbit(9000,()=>{if(intro)flyTo('home',4500,()=>{intro=false;showPrompt()})})},400);
- {const lv=BIG?[0,1,2,3]:[0,1,2],n=meta.files.filter(f=>lv.includes(f.level)).reduce((a,f)=>a+f.n,0);$('full').textContent='Load full detail ('+Math.round(n/1e6)+'M pts)'}
- if(BIG)await loadLevels([1]);
+ {const lv=BIG?[0,1,2,3,4]:[0,1,2],n=meta.files.filter(f=>lv.includes(f.level)).reduce((a,f)=>a+f.n,0);$('full').textContent='Load full detail ('+Math.round(n/1e6)+'M pts)'}
+ if(BIG)loadFull();
  }catch(err){$('lt').textContent='The model could not load. Try reloading the page.'}})();
 }
 </script>
