@@ -49,8 +49,18 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 #bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
 .help{position:absolute;right:10px;bottom:10px;font-size:11px;background:var(--panel);padding:5px 9px;border-radius:6px;border:1px solid var(--soft)}
 .head{display:flex;align-items:center;gap:10px}.head .t{flex:1}
-#prompt{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translate(-50%,8px);opacity:0;pointer-events:none;transition:opacity .5s,transform .5s;min-height:40px;padding:0 20px;font-size:13px;border-color:var(--ink);background:rgba(11,20,15,.85);backdrop-filter:blur(6px);white-space:nowrap}
-#prompt.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#dock{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);display:flex;gap:8px;animation:rise .5s ease-out}
+#dock[hidden],#pinbar[hidden],#compass[hidden],#dock button[hidden]{display:none}
+#dock button{min-height:40px;padding:0 18px;font-size:13px;border-color:var(--ink);background:rgba(11,20,15,.85);backdrop-filter:blur(6px);white-space:nowrap}
+#prompt{display:none}#prompt.on{display:block}
+@keyframes rise{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+#hint{position:absolute;left:50%;top:14px;transform:translate(-50%,-6px);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;white-space:nowrap}
+#hint.on{opacity:1;transform:translate(-50%,0)}
+#compass{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:220px;height:30px;background:var(--panel);border:1px solid var(--soft);border-radius:6px;pointer-events:none}
+#pinbar{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:8px;padding:8px 10px;white-space:nowrap;animation:rise .4s ease-out}
+#pinbar .pi{display:flex;flex-direction:column;font-size:11px;line-height:1.35}#pinHead{opacity:.7}
+#pinbar .pb{display:flex;gap:6px}.seg2{display:flex}.seg2 button{border-radius:0}.seg2 button:first-child{border-radius:5px 0 0 5px}.seg2 button:last-child{border-radius:0 5px 5px 0;border-left:0}
+#pinbar button{min-height:34px;padding:0 12px;font-size:12px}
 #hide{display:none}
 @media(max-width:600px){
  .panel{position:sticky;top:0;left:auto;width:auto;max-height:none;flex:none;border-radius:0;border-width:0 0 1px;padding:calc(env(safe-area-inset-top) + 26px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 12px);backdrop-filter:none;background:#0e1812}
@@ -58,7 +68,9 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
  .panel .body{max-height:60dvh;overflow:auto;padding:0 6px 4px 0;scrollbar-gutter:stable}
  .panel.min .body{display:none}
  #hide{display:inline-block;min-height:32px;padding:0 10px;flex:none}
- .help{display:none}}
+ .help{display:none}
+ #pinbar{flex-direction:column;align-items:stretch;gap:7px;width:calc(100% - 24px)}#pinbar .pi{flex-direction:row;justify-content:space-between}
+ #pinbar .pb{justify-content:space-between}#pinbar .pb>button{flex:1}.seg2{flex:1.6}.seg2 button{flex:1}}
 </style>
 </head>
 <body>
@@ -85,8 +97,12 @@ input[type=range]{width:100%;accent-color:#CFE3D8;height:20px;margin:0}
 </div>
 <div id="stage"><canvas id="c"></canvas>
 <div id="load">Loading the Blue Metal scan<div id="bar"><i></i></div><div id="lt" style="margin-top:7px">Starting</div></div>
-<div class="help">drag rotate · right-drag pan · scroll zoom</div>
-<button type="button" id="prompt">Load full detail</button></div>
+<div class="help" id="help">drag rotate · right-drag pan · scroll zoom</div>
+<div id="hint" role="status">Tap the ground to place a pin</div>
+<canvas id="compass" hidden></canvas>
+<div id="dock" hidden><button type="button" id="prompt">Load full detail</button><button type="button" id="pinBtn">Drop pin</button><button type="button" id="cancelPin" hidden>Cancel pin</button></div>
+<div id="pinbar" hidden><div class="pi"><span id="pinInfo">Pin 1 · 5.0 m AGL</span><span id="pinHead"></span></div>
+<div class="pb"><div class="seg2"><button type="button" id="mStand" aria-pressed="true">Stand</button><button type="button" id="mOrbit" aria-pressed="false">Orbit</button></div><button type="button" id="movePin">Move pin</button><button type="button" id="exitPin">Exit</button></div></div></div>
 <script src="three.min.js"></script>
 <script src="OrbitControls.js"></script>
 <script>
@@ -99,16 +115,16 @@ const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b120e);
 const cam=new THREE.PerspectiveCamera(55,1,0.5,6000);
 const ctl=new THREE.OrbitControls(cam,canvas);ctl.enableDamping=true;ctl.dampingFactor=0.08;ctl.screenSpacePanning=false;ctl.maxPolarAngle=Math.PI*0.495;
 let meta=null,feat=null,ext=[1,1,1],total=0,need=true;
-const U={ext:{value:new THREE.Vector3(1,1,1)},exag:{value:1},mode:{value:0},size:{value:0.7},scale:{value:1},hideG:{value:0}};
+const U={ext:{value:new THREE.Vector3(1,1,1)},exag:{value:1},mode:{value:0},size:{value:0.7},scale:{value:1},hideG:{value:0},maxS:{value:12}};
 const mat=new THREE.ShaderMaterial({uniforms:U,vertexShader:`
-uniform vec3 ext;uniform float exag,size,scale,hideG;uniform int mode;
+uniform vec3 ext;uniform float exag,size,scale,hideG,maxS;uniform int mode;
 attribute vec3 col;attribute float cls;varying vec3 vC;varying float vK;
 vec3 ramp(float t){t=clamp(t,0.,1.);return mix(mix(vec3(.12,.3,.55),vec3(.3,.7,.4),smoothstep(0.,.45,t)),mix(vec3(.95,.8,.3),vec3(.85,.3,.2),smoothstep(.6,1.,t)),smoothstep(.4,.7,t));}
 void main(){vec3 p=position*ext;vec3 w=vec3(p.x-ext.x*.5,p.z*exag,-(p.y-ext.y*.5));
 vec4 mv=modelViewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mv;
 vK=(hideG>.5&&cls>1.5)?0.:1.;
 if(mode==0)vC=col;else if(mode==1)vC=ramp(position.z*ext.z/40.);else vC=cls>1.5?vec3(.55,.45,.3):col*0.6+vec3(.15,.35,.2);
-gl_PointSize=clamp(size*scale/-mv.z,1.,12.);if(vK<.5)gl_PointSize=0.;}`,
+gl_PointSize=clamp(size*scale/-mv.z,1.,maxS);if(vK<.5)gl_PointSize=0.;}`,
 fragmentShader:`varying vec3 vC;varying float vK;void main(){if(vK<.5)discard;vec2 d=gl_PointCoord-.5;if(dot(d,d)>.25)discard;gl_FragColor=vec4(vC,1.);}`});
 const cloud=new THREE.Group();scene.add(cloud);
 /* overlays live in a group scaled by height exaggeration, so they stay on the ground */
@@ -161,7 +177,7 @@ function orbit(ms,done){if(reduced()){done&&done();return}
   if(u>=1){anim=null;done&&done()}need=true}}
 let intro=true;
 function endIntro(){if(!intro)return;intro=false;anim=null;showPrompt()}
-function showPrompt(){if(!fullDone)$('prompt').classList.add('on')}
+function showPrompt(){if(!fullDone)$('prompt').classList.add('on');ui()}
 canvas.addEventListener('pointerdown',endIntro);canvas.addEventListener('wheel',endIntro,{passive:true});
 const stage=$('stage');
 function resize(){const w=Math.max(stage.clientWidth,1),h=Math.max(stage.clientHeight,1);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();U.scale.value=h*0.9*renderer.getPixelRatio()*0.5;need=true}
@@ -199,7 +215,7 @@ $('lInfra').addEventListener('change',e=>{L.infra.visible=e.target.checked;need=
 $('lPosts').addEventListener('change',e=>{L.posts.visible=e.target.checked;need=true});
 $('lGround').addEventListener('change',e=>{U.hideG.value=e.target.checked?1:0;need=true});
 $('size').addEventListener('input',e=>{U.size.value=+e.target.value;$('sv').textContent=(+e.target.value).toFixed(1);need=true});
-$('exag').addEventListener('input',e=>{const v=+e.target.value;U.exag.value=v;over.scale.y=v;$('ev').textContent=v.toFixed(1)+'x';need=true});
+$('exag').addEventListener('input',e=>{const v=+e.target.value;U.exag.value=v;over.scale.y=v;placeMarker();if(mode==='stand')standLook();$('ev').textContent=v.toFixed(1)+'x';need=true});
 $('vTop').onclick=()=>view('top');$('vObl').onclick=()=>view('obl');$('vVine').onclick=()=>view('vine');$('vHome').onclick=()=>flyTo('home',1800);
 function setMin(m){$('panel').classList.toggle('min',m);$('hide').textContent=m?'Controls ▾':'Close ▴';$('hide').setAttribute('aria-expanded',String(!m))}
 setMin(true);
@@ -208,12 +224,120 @@ let fullDone=false;
 async function loadFull(){if(fullDone)return;fullDone=true;$('prompt').classList.remove('on');$('full').disabled=true;$('full').textContent='Loading full detail';
  try{await loadLevels([1,2]);$('full').textContent='Full detail loaded'}catch(err){$('full').textContent='Could not load full detail';$('load').style.display='none'}}
 $('full').onclick=loadFull;$('prompt').onclick=loadFull;
+/* ---------- ground surface (1 m grid, cm heights packed R hi G lo) ---------- */
+let GW=0,GH=0,GZ=null;
+async function loadGround(){const r=await fetch('ground.png');const bmp=await createImageBitmap(await r.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+ GW=bmp.width;GH=bmp.height;const cv=document.createElement('canvas');cv.width=GW;cv.height=GH;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(bmp,0,0);
+ const px=cx.getImageData(0,0,GW,GH).data;GZ=new Float32Array(GW*GH);for(let i=0;i<GW*GH;i++)GZ[i]=(px[i*4]*256+px[i*4+1])/100}
+function groundAt(x,y){if(!GZ)return 0;const fx=Math.min(Math.max(x-.5,0),GW-1.001),fy=Math.min(Math.max(y-.5,0),GH-1.001);
+ const i=fx|0,j=fy|0,u=fx-i,v=fy-j,a=GZ[j*GW+i],b=GZ[j*GW+i+1],c=GZ[(j+1)*GW+i],d=GZ[(j+1)*GW+i+1];
+ return (a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v}
+const toM=w=>({x:w.x+ext[0]/2,y:ext[1]/2-w.z});
+const inside=m=>m.x>=0&&m.y>=0&&m.x<=ext[0]&&m.y<=ext[1];
+const ray=new THREE.Raycaster();
+/* march a screen ray down to the ground surface */
+function pickGround(cx,cy){if(!GZ)return null;const r=canvas.getBoundingClientRect();
+ ray.setFromCamera({x:(cx-r.left)/r.width*2-1,y:-(cy-r.top)/r.height*2+1},cam);
+ const o=ray.ray.origin,d=ray.ray.direction,ex=U.exag.value;
+ const below=t=>{const w=o.clone().addScaledVector(d,t),m=toM(w);return inside(m)&&w.y<=groundAt(m.x,m.y)*ex};
+ let prev=0,hit=-1;for(let t=1;t<5000;t+=Math.max(1,t*0.004)){if(below(t)){hit=t;break}prev=t}
+ if(hit<0)return null;let a=prev,b=hit;for(let k=0;k<20;k++){const m=(a+b)/2;if(below(m))b=m;else a=m}
+ const m=toM(o.clone().addScaledVector(d,b));return {x:m.x,y:m.y,g:groundAt(m.x,m.y)}}
+
+/* ---------- pin marker: a sprite that stays the same size on screen ---------- */
+function pinTex(n,ghost){const c=document.createElement('canvas');c.width=96;c.height=128;const g=c.getContext('2d');
+ g.fillStyle=ghost?'rgba(207,227,216,.55)':'#CFE3D8';g.strokeStyle='#0b120e';g.lineWidth=5;
+ g.beginPath();g.arc(48,42,34,Math.PI*0.82,Math.PI*0.18);g.lineTo(48,124);g.closePath();g.fill();g.stroke();
+ g.fillStyle='#0b120e';g.font='300 38px "IBM Plex Mono",monospace';g.textAlign='center';g.textBaseline='middle';g.fillText(n,48,44);
+ const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t}
+function makeSprite(ghost){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:pinTex('1',ghost),sizeAttenuation:false,depthTest:false,transparent:true}));
+ s.center.set(.5,0);s.scale.set(.045*.75,.045,1);s.renderOrder=10;s.visible=false;scene.add(s);return s}
+const pinS=makeSprite(false),ghostS=makeSprite(true);
+const ringM=new THREE.Mesh(new THREE.RingGeometry(.9,1.4,40),new THREE.MeshBasicMaterial({color:0xCFE3D8,transparent:true,opacity:.9,side:THREE.DoubleSide,depthTest:false}));
+ringM.rotation.x=-Math.PI/2;ringM.renderOrder=9;ringM.visible=false;scene.add(ringM);
+const stemG=new THREE.BufferGeometry();stemG.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3));
+const stem=new THREE.LineSegments(stemG,new THREE.LineBasicMaterial({color:0xCFE3D8,transparent:true,opacity:.8,depthTest:false}));stem.renderOrder=9;stem.visible=false;scene.add(stem);
+let pin=null;const EYE=5,LOOKH=1.5,ORAD=30;
+const wpos=(m,h)=>new THREE.Vector3(m.x-ext[0]/2,h,-(m.y-ext[1]/2));
+function placeMarker(){if(!pin)return;const ex=U.exag.value,gy=pin.g*ex,b=wpos(pin,gy);
+ ringM.position.copy(b).y+=.05;const p=stemG.attributes.position.array;p.set([b.x,gy,b.z,b.x,gy+EYE,b.z]);stemG.attributes.position.needsUpdate=true;
+ pinS.position.set(b.x,gy+EYE,b.z);ringM.visible=stem.visible=true;pinS.visible=mode!=='stand';need=true}
+
+/* ---------- modes: free, placing, stand, orbit ---------- */
+let mode='free',saved=null,yaw=0,pitch=-0.12;
+const ui=()=>{const pm=mode==='stand'||mode==='orbit';
+ $('dock').hidden=!(mode==='free'||mode==='placing')||intro;$('pinBtn').hidden=mode==='placing';$('cancelPin').hidden=mode!=='placing';
+ $('prompt').hidden=mode==='placing';$('hint').classList.toggle('on',mode==='placing');
+ $('pinbar').hidden=!pm;$('compass').hidden=mode!=='stand';
+ $('mStand').setAttribute('aria-pressed',mode==='stand');$('mOrbit').setAttribute('aria-pressed',mode==='orbit');
+ U.maxS.value=(mode==='stand'||mode==='orbit'||(mode==='busy'&&pin))?4.5:12;
+ canvas.style.cursor=mode==='placing'?'crosshair':mode==='stand'?'grab':'';
+ $('help').textContent=mode==='stand'?'drag look around · scroll zoom lens · esc exit':mode==='orbit'?'drag circle the pin · scroll distance · esc exit':mode==='placing'?'click the ground to place · drag still rotates':'drag rotate · right-drag pan · scroll zoom';
+ if(pin)pinS.visible=mode!=='stand';ghostS.visible=ghostS.visible&&mode==='placing';need=true}
+function flyCam(p1,t1,ms,done){const p0=cam.position.clone(),t0=ctl.target.clone();
+ if(reduced()){cam.position.copy(p1);ctl.target.copy(t1);cam.lookAt(t1);need=true;done&&done();return}
+ const st=performance.now();anim=now=>{let u=Math.min(1,(now-st)/ms);u=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+  cam.position.lerpVectors(p0,p1,u);ctl.target.lerpVectors(t0,t1,u);cam.lookAt(ctl.target);if(u>=1){anim=null;done&&done()}need=true}}
+const eyePos=()=>{const ex=U.exag.value;return wpos(pin,pin.g*ex+EYE)};
+const lookDir=()=>new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
+function headingNow(){const d=ctl.target.clone().sub(cam.position);return Math.atan2(d.x,-d.z)}
+function resetCtl(){ctl.enabled=true;ctl.enablePan=true;ctl.autoRotate=false;ctl.minPolarAngle=0;ctl.maxPolarAngle=Math.PI*.495;ctl.minDistance=0;ctl.maxDistance=Infinity;cam.fov=55;cam.updateProjectionMatrix()}
+function enterStand(){if(!pin)return;if(mode==='free'||mode==='placing')saved={c:cam.position.clone(),t:ctl.target.clone()};
+ if(mode!=='stand'){yaw=headingNow();pitch=-0.12}
+ ctl.enabled=false;ctl.autoRotate=false;mode='busy';ui();const e=eyePos();
+ flyCam(e,e.clone().addScaledVector(lookDir(),20),mode==='orbit'?1600:2200,()=>{mode='stand';ui();drawCompass()})}
+function enterOrbit(){if(!pin)return;if(mode==='free'||mode==='placing')saved={c:cam.position.clone(),t:ctl.target.clone()};
+ const ex=U.exag.value,t=wpos(pin,pin.g*ex+LOOKH),h=headingNow();
+ const c=t.clone().add(new THREE.Vector3(-Math.sin(h)*ORAD,EYE-LOOKH,Math.cos(h)*ORAD));
+ ctl.enabled=false;mode='busy';ui();
+ flyCam(c,t,1800,()=>{resetCtl();ctl.enablePan=false;ctl.minDistance=8;ctl.maxDistance=150;ctl.autoRotate=true;ctl.autoRotateSpeed=1.2;mode='orbit';ui()})}
+function exitPin(then){ctl.enabled=false;mode='busy';ui();const s=saved||{c:cam.position.clone().add(new THREE.Vector3(0,200,300)),t:ctl.target.clone()};
+ cam.fov=55;cam.updateProjectionMatrix();flyCam(s.c,s.t,1800,()=>{resetCtl();mode='free';ui();then&&then()})}
+function startPlacing(){if(mode==='stand'||mode==='orbit'){exitPin(startPlacing);return}anim=null;mode='placing';ui()}
+function cancelPlacing(){mode='free';ghostS.visible=false;ui()}
+function dropAt(h){pin={x:h.x,y:h.y,g:h.g};ghostS.visible=false;placeMarker();$('pinInfo').textContent='Pin 1 · '+EYE.toFixed(1)+' m AGL · elev '+(meta.mins[2]+h.g+EYE).toFixed(1)+' m';enterStand()}
+
+/* pointer handling: taps place or select the pin, drags look around in stand mode */
+const ptrs=new Map();let down=null,pinch=0;
+canvas.addEventListener('pointerdown',e=>{if(mode==='orbit')ctl.autoRotate=false;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});down={x:e.clientX,y:e.clientY,t:performance.now()};
+ if(mode==='stand'){canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y)}}});
+canvas.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);
+ if(mode==='placing'&&e.pointerType==='mouse'){const h=pickGround(e.clientX,e.clientY);ghostS.visible=!!h;if(h){ghostS.position.copy(wpos(h,h.g*U.exag.value));$('hint').textContent='Click to place · ground elev '+(meta.mins[2]+h.g).toFixed(1)+' m'}need=true}
+ if(mode==='stand'&&p){if(ptrs.size===2){p.x=e.clientX;p.y=e.clientY;const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch){setFov(cam.fov*pinch/d)}pinch=d;return}
+  const k=cam.fov*Math.PI/180/canvas.clientHeight;yaw-=(e.clientX-p.x)*k;pitch=Math.max(-1.45,Math.min(1.0,pitch+(e.clientY-p.y)*k));
+  p.x=e.clientX;p.y=e.clientY;standLook()}});
+function endPtr(e){const was=ptrs.has(e.pointerId);ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=0;if(mode==='stand')canvas.style.cursor='grab';
+ if(!was||!down||ptrs.size)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y),dt=performance.now()-down.t;down=null;
+ if(moved>8||dt>600)return;
+ if(mode==='placing'){const h=pickGround(e.clientX,e.clientY);if(h)dropAt(h);else{$('hint').textContent='That spot is off the scan. Tap the ground.'}}
+ else if(mode==='free'&&pin&&!intro){const v=pinS.position.clone().project(cam),r=canvas.getBoundingClientRect();
+  const sx=(v.x+1)/2*r.width+r.left,sy=(1-v.y)/2*r.height+r.top,hpx=.045*r.height/2*2;
+  if(v.z<1&&Math.abs(e.clientX-sx)<26&&e.clientY<sy+6&&e.clientY>sy-hpx-6)enterStand()}}
+canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);down=null});
+function setFov(f){cam.fov=Math.max(20,Math.min(80,f));cam.updateProjectionMatrix();need=true}
+canvas.addEventListener('wheel',e=>{if(mode==='stand'){e.preventDefault();setFov(cam.fov*Math.exp(e.deltaY*0.001))}},{passive:false});
+function standLook(){const e=eyePos();cam.position.copy(e);ctl.target.copy(e.clone().addScaledVector(lookDir(),20));cam.lookAt(ctl.target);drawCompass();need=true}
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(mode==='placing')cancelPlacing();else if(mode==='stand'||mode==='orbit')exitPin()});
+/* compass strip for stand mode */
+const DIRS={0:'N',45:'NE',90:'E',135:'SE',180:'S',225:'SW',270:'W',315:'NW'};
+function drawCompass(){const c=$('compass'),dpr=Math.min(devicePixelRatio,2),W=c.clientWidth,H=c.clientHeight;if(!W)return;
+ if(c.width!==W*dpr){c.width=W*dpr;c.height=H*dpr}const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+ const hd=((yaw*180/Math.PI)%360+360)%360,ppd=W/120;g.strokeStyle='rgba(207,227,216,.6)';g.fillStyle='#CFE3D8';g.font='300 10px "IBM Plex Mono",monospace';g.textAlign='center';
+ for(let a=Math.ceil((hd-62)/15)*15;a<=hd+62;a+=15){const x=W/2+(a-hd)*ppd,n=((a%360)+360)%360,lab=DIRS[n];
+  g.beginPath();g.moveTo(x,H-1);g.lineTo(x,H-(lab?7:4));g.stroke();if(lab)g.fillText(lab,x,H-10)}
+ g.fillRect(W/2-.5,0,1,5);$('pinHead').textContent=Math.round(hd)+'° '+(DIRS[Math.round(hd/45)*45%360])}
+$('pinBtn').onclick=startPlacing;$('cancelPin').onclick=cancelPlacing;
+$('mStand').onclick=()=>{if(mode==='orbit')enterStand()};$('mOrbit').onclick=()=>{if(mode==='stand')enterOrbit()};
+$('movePin').onclick=startPlacing;$('exitPin').onclick=()=>exitPin();
+
 ctl.addEventListener('change',()=>need=true);
-function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now());ctl.update();if(need){renderer.render(scene,cam);need=false}}
+function loop(now){requestAnimationFrame(loop);if(anim)anim(now||performance.now());
+ if(mode==='orbit'){const d=cam.position.distanceTo(ctl.target);const ph=Math.acos(Math.min(1,(EYE-LOOKH)/d));ctl.minPolarAngle=ctl.maxPolarAngle=ph;if(ctl.autoRotate)need=true}
+ if(ctl.enabled)ctl.update();if(need){renderer.render(scene,cam);need=false}}
 (async()=>{try{
  const [m,f]=await Promise.all([fetch('meta.json').then(r=>r.json()),fetch('feat.json').then(r=>r.json())]);
  meta=m;feat=f;ext=meta.ext;U.ext.value.set(ext[0],ext[1],ext[2]);
- resize();view('obl');buildOverlays();loop();
+ resize();view('obl');buildOverlays();loop();loadGround().catch(()=>{});
  await loadLevels([0]);
  setTimeout(()=>{if(intro)orbit(9000,()=>{if(intro)flyTo('home',4500,()=>{intro=false;showPrompt()})})},400);
  if(innerWidth>600)await loadLevels([1]); else $('full').textContent='Load full detail (12M pts)';
