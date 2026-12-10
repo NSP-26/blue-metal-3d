@@ -283,7 +283,7 @@ function placeMarker(){if(!pin)return;const ex=U.exag.value,gy=pin.g*ex,b=wpos(p
 let mode='free',saved=null,yaw=0,pitch=-0.12;
 const ui=()=>{const pm=mode==='stand'||mode==='orbit';
  const bx=mode==='boxing'||mode==='boxready'||mode==='boxload';
- $('dock').hidden=!(mode==='free'||mode==='placing'||bx)||intro;$('pinBtn').hidden=mode!=='free';$('boxBtn').hidden=mode!=='free';$('cancelPin').hidden=mode!=='placing';
+ $('dock').hidden=!(mode==='free'||mode==='placing'||bx)||intro;$('pinBtn').hidden=mode!=='free';$('boxBtn').hidden=mode!=='free'||!(meta&&meta.tiles);$('cancelPin').hidden=mode!=='placing';
  $('getBox').hidden=!(mode==='boxready'||mode==='boxload');$('getBox').disabled=mode==='boxload'||!boxOK;$('cancelBox').hidden=!(mode==='boxing'||mode==='boxready');
  $('prompt').hidden=mode!=='free';$('hint').classList.toggle('on',mode==='placing'||bx);
  $('pinbar').hidden=!pm;$('compass').hidden=mode!=='stand';
